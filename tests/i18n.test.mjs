@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-globalThis.SEXULAND_LANG = 'en';
+globalThis.SINMAYOR_LANG = 'en';
 const { tr } = await import('../game/js/i18n.js');
 const { EN } = await import('../game/js/lang/en.js');
 const { BUILDINGS_EN } = await import('../game/js/lang/buildings.en.js');

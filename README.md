@@ -1,10 +1,10 @@
-# Sexuland 💋
+# Sin Mayor 💋
 
 En sexig citybuilder i pixelgrafik: Sims möter SimCity, i ett neonljus där maffia, politik och vuxennöjen styr. **18+.**
 
 ## Windows: ladda ner och spela
 
-[**Sexuland-windows.zip**](https://github.com/Fernet-Branca/sexuland/releases/download/windows/Sexuland-windows.zip): packa upp mappen och dubbelklicka `Sexuland.exe`. Inget annat behöver installeras, och spelet uppdaterar sig själv.
+[**SinMayor-windows.zip**](https://github.com/Fernet-Branca/sin-mayor/releases/download/windows/SinMayor-windows.zip): packa upp mappen och dubbelklicka `SinMayor.exe`. Inget annat behöver installeras, och spelet uppdaterar sig själv.
 
 Programmet är inte signerat, så Windows kan varna första gången: välj **Mer information → Kör ändå**.
 
@@ -12,15 +12,15 @@ Programmet är inte signerat, så Windows kan varna första gången: välj **Mer
 
 Kräver [Python 3.8+](https://www.python.org/downloads/). Inga andra paket behövs.
 
-[Ladda ner spelet som zip](https://github.com/Fernet-Branca/sexuland/archive/refs/heads/main.zip) och packa upp det, eller klona det med git:
+[Ladda ner spelet som zip](https://github.com/Fernet-Branca/sin-mayor/archive/refs/heads/main.zip) och packa upp det, eller klona det med git:
 
 ```sh
-git clone https://github.com/Fernet-Branca/sexuland.git
+git clone https://github.com/Fernet-Branca/sin-mayor.git
 ```
 
 | System | Starta med |
 |---|---|
-| Windows | dubbelklicka `Sexuland.pyw` (eller `start.bat`) |
+| Windows | dubbelklicka `SinMayor.pyw` (eller `start.bat`) |
 | macOS | dubbelklicka `start.command` |
 | Linux | `./start.sh` |
 

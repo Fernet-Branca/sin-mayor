@@ -16,13 +16,13 @@ export async function serverInfo() {
 
 async function api(path, options = {}) {
   const i = await serverInfo();
-  const r = await fetch(path, { cache: 'no-store', ...options, headers: { 'X-Sexuland-Token': i.token, ...(options.headers || {}) } });
+  const r = await fetch(path, { cache: 'no-store', ...options, headers: { 'X-SinMayor-Token': i.token, ...(options.headers || {}) } });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error || tr`Serverfel ${r.status}`);
   return body;
 }
 
-const KEY = 'sexuland:save:';
+const KEY = 'sinmayor:save:';
 
 export async function listSaves() {
   if ((await serverInfo()).server) return (await api('/api/saves')).saves;

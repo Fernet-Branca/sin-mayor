@@ -71,7 +71,7 @@ class UpdateTest(unittest.TestCase):
             buffer = io.BytesIO()
             with zipfile.ZipFile(buffer, "w") as archive:
                 for name, text in files.items():
-                    archive.writestr(f"sexuland-{sha}/{name}", text)
+                    archive.writestr(f"sin-mayor-{sha}/{name}", text)
             return lambda url, accept="": sha.encode() if "api.github.com" in url else buffer.getvalue()
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -134,18 +134,12 @@ class UpdateTest(unittest.TestCase):
 
 
 class SaveDirTest(unittest.TestCase):
-    def test_saves_live_in_the_game_folder_and_old_ones_follow_once(self):
+    def test_saves_live_in_the_game_folder(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ):
-            os.environ.pop("SEXULAND_SAVES", None)
-            root, old = Path(tmp) / "spel", Path(tmp) / "gammal"
-            old.mkdir()
-            (old / "Min stad.json").write_text("{}")
-            path = launcher.save_dir(root, old)
-            self.assertEqual(path, root / "saves")
-            self.assertTrue((path / "Min stad.json").is_file())
-            (path / "Min stad.json").unlink()
-            launcher.save_dir(root, old)
-            self.assertFalse((path / "Min stad.json").exists())  # raderade sparningar kommer inte tillbaka
+            os.environ.pop("SINMAYOR_SAVES", None)
+            path = launcher.save_dir(Path(tmp) / "spel")
+            self.assertEqual(path, Path(tmp) / "spel" / "saves")
+            self.assertTrue(path.is_dir())
 
 
 class ServerTest(unittest.TestCase):
@@ -164,7 +158,7 @@ class ServerTest(unittest.TestCase):
     def call(self, path, method="GET", body=None, token=True, headers=None):
         req = urllib.request.Request(self.url + path, data=body, method=method, headers=headers or {})
         if token:
-            req.add_header("X-Sexuland-Token", self.token)
+            req.add_header("X-SinMayor-Token", self.token)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
             with opener.open(req) as res:
@@ -222,7 +216,7 @@ class ServerTest(unittest.TestCase):
     def test_serves_game(self):
         status, body = self.call("/")
         self.assertEqual(status, 200)
-        self.assertIn(b"Sexuland", body)
+        self.assertIn(b"Sin Mayor", body)
         self.assertEqual(self.call("/js/main.js")[0], 200)
 
 

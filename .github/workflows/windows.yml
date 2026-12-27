@@ -1,4 +1,4 @@
-name: Bygg Sexuland för Windows
+name: Bygg Sin Mayor för Windows
 
 on:
   push:
@@ -20,55 +20,55 @@ jobs:
           python-version: "3.12"
       - name: Testa launchern
         run: python -m unittest discover -s tests
-      - name: Bygg Sexuland.exe
+      - name: Bygg SinMayor.exe
         run: |
           python -m pip install pyinstaller pywebview
-          pyinstaller --onefile --noconsole --name Sexuland --icon assets/sexuland.ico app.py
+          pyinstaller --onefile --noconsole --name SinMayor --icon assets/sinmayor.ico app.py
       - name: Packa
         shell: pwsh
         run: |
-          New-Item -ItemType Directory paket/Sexuland | Out-Null
-          Copy-Item dist/Sexuland.exe, launcher.py, LICENSE, README.md paket/Sexuland
-          Copy-Item game paket/Sexuland -Recurse
-          Compress-Archive -Path paket/Sexuland -DestinationPath Sexuland-windows.zip
+          New-Item -ItemType Directory paket/SinMayor | Out-Null
+          Copy-Item dist/SinMayor.exe, launcher.py, LICENSE, README.md paket/SinMayor
+          Copy-Item game paket/SinMayor -Recurse
+          Compress-Archive -Path paket/SinMayor -DestinationPath SinMayor-windows.zip
       - name: Provkör exe-filen
         shell: pwsh
         run: |
-          Expand-Archive Sexuland-windows.zip -DestinationPath prov
+          Expand-Archive SinMayor-windows.zip -DestinationPath prov
           foreach ($flags in @("--no-update --no-browser --port 8765", "--no-browser --port 8766")) {
             $port = $flags.Split(" ")[-1]
-            Start-Process prov/Sexuland/Sexuland.exe -ArgumentList $flags
+            Start-Process prov/SinMayor/SinMayor.exe -ArgumentList $flags
             $ok = $false
             foreach ($i in 1..60) {
               Start-Sleep 1
               try {
                 $info = Invoke-RestMethod "http://127.0.0.1:$port/api/info"
                 $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing
-                if ($info.server -and $page.Content -match "Sexuland") { $ok = $true; break }
+                if ($info.server -and $page.Content -match "Sin Mayor") { $ok = $true; break }
               } catch {}
             }
             Write-Host "$flags -> $ok $($info.update) $($info.version)"
-            Stop-Process -Name Sexuland -Force -ErrorAction SilentlyContinue
-            if (-not $ok) { Get-Content prov/Sexuland/launcher.log -ErrorAction SilentlyContinue; exit 1 }
+            Stop-Process -Name SinMayor -Force -ErrorAction SilentlyContinue
+            if (-not $ok) { Get-Content prov/SinMayor/launcher.log -ErrorAction SilentlyContinue; exit 1 }
           }
-          if (-not (Test-Path prov/Sexuland/saves)) { Write-Host "mappen saves saknas"; exit 1 }
+          if (-not (Test-Path prov/SinMayor/saves)) { Write-Host "mappen saves saknas"; exit 1 }
       - name: Provkör spelfönstret
         shell: pwsh
         run: |
-          Start-Process prov/Sexuland/Sexuland.exe -ArgumentList "--no-update --port 8767"
+          Start-Process prov/SinMayor/SinMayor.exe -ArgumentList "--no-update --port 8767"
           $ok = $false
           foreach ($i in 1..90) {
             Start-Sleep 1
             try { $info = Invoke-RestMethod "http://127.0.0.1:8767/api/info" } catch { continue }
-            $window = Get-Process Sexuland -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Sexuland" }
+            $window = Get-Process SinMayor -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Sin Mayor" }
             if ($window -and $info.windows -ge 1) { $ok = $true; break }
           }
           Write-Host "eget fönster med spelet laddat: $ok"
-          if (-not $ok) { Get-Content prov/Sexuland/launcher.log -ErrorAction SilentlyContinue; exit 1 }
+          if (-not $ok) { Get-Content prov/SinMayor/launcher.log -ErrorAction SilentlyContinue; exit 1 }
           $window.CloseMainWindow() | Out-Null
           foreach ($i in 1..30) {
             Start-Sleep 1
-            if (-not (Get-Process Sexuland -ErrorAction SilentlyContinue)) { Write-Host "avslutades när fönstret stängdes"; exit 0 }
+            if (-not (Get-Process SinMayor -ErrorAction SilentlyContinue)) { Write-Host "avslutades när fönstret stängdes"; exit 0 }
           }
           Write-Host "processen blev kvar"; exit 1
       - name: Publicera
@@ -77,8 +77,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view windows >/dev/null 2>&1; then
-            gh release upload windows Sexuland-windows.zip --clobber
+            gh release upload windows SinMayor-windows.zip --clobber
           else
-            gh release create windows Sexuland-windows.zip --latest --title "Sexuland för Windows" \
-              --notes "Ladda ner Sexuland-windows.zip, packa upp och starta Sexuland.exe. Spelet uppdaterar sig själv."
+            gh release create windows SinMayor-windows.zip --latest --title "Sin Mayor för Windows" \
+              --notes "Ladda ner SinMayor-windows.zip, packa upp och starta SinMayor.exe. Spelet uppdaterar sig själv."
           fi

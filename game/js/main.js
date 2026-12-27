@@ -28,7 +28,7 @@ try {
   document.body.innerHTML = tr`<p style="padding:40px;font:16px monospace;color:#fff">Grafiken kunde inte startas: ${esc(err.message)}</p>`;
   throw err;
 }
-const gfxSettings = JSON.parse(localStorage.getItem('sexuland:gfx') || '{}');
+const gfxSettings = JSON.parse(localStorage.getItem('sinmayor:gfx') || '{}');
 const ui = { follow: false, plan: null, tool: null, hover: null, hoverError: null, overlay: '', paused: false, speed: 1, panel: null, menu: true, selected: null, selectedCitizen: null, category: 'infra', drag: null, quality: 'high', daytime: 'auto', weather: 'auto' };
 let game = S.newGame({ seed: 12345 });
 let started = false;
@@ -328,7 +328,7 @@ async function showMenu(page = 'main') {
     try { latest = (await store.listSaves())[0]; } catch { /* visas under Ladda spel */ }
   }
   if (page === 'main') {
-    html = tr`<h1>SEXULAND</h1><p class="tag">Bygg syndens huvudstad</p>
+    html = tr`<h1>SIN MAYOR</h1><p class="tag">Bygg syndens huvudstad</p>
       ${started && !game.gameOver ? tr('<button data-menu="resume">▶ Fortsätt</button>') : ''}
       ${latest ? tr`<button data-menu="doload" data-slot="${esc(latest.slot)}">▶ Fortsätt senaste (${esc(latest.meta?.name || latest.slot)})</button>` : ''}
       <button data-menu="new">✨ Nytt spel</button><button data-menu="load">📂 Ladda spel</button>
@@ -397,7 +397,7 @@ async function load(slot) {
 }
 
 // Språket byts genom att sidan laddas om; pågående spel följer med
-const RESUME = 'sexuland:resume';
+const RESUME = 'sinmayor:resume';
 function switchLanguage() {
   if (started && !game.gameOver) sessionStorage.setItem(RESUME, S.serialize(game));
   setLang(lang === 'sv' ? 'en' : 'sv');
@@ -628,7 +628,7 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset.gfx) {
     ui[e.target.dataset.gfx] = e.target.value;
     gfxSettings[e.target.dataset.gfx] = e.target.value;
-    localStorage.setItem('sexuland:gfx', JSON.stringify(gfxSettings));
+    localStorage.setItem('sinmayor:gfx', JSON.stringify(gfxSettings));
     e.target.blur();
   }
 });
@@ -710,4 +710,4 @@ document.addEventListener('visibilitychange', () => {
 });
 for (const gesture of ['pointerdown', 'keydown']) window.addEventListener(gesture, () => audio.unlock(), { capture: true });
 let soundTimer = 0;
-window.sexuland = { get game() { return game; }, ui, renderer, audio };
+window.sinmayor = { get game() { return game; }, ui, renderer, audio };

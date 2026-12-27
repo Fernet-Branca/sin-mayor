@@ -1,9 +1,9 @@
 // Språkval. Svenska står i koden, engelska slås upp i lang/en.js.
 import { EN } from './lang/en.js';
 
-const KEY = 'sexuland:lang';
+const KEY = 'sinmayor:lang';
 function stored() {
-  try { return globalThis.SEXULAND_LANG || localStorage.getItem(KEY); } catch { return null; }
+  try { return globalThis.SINMAYOR_LANG || localStorage.getItem(KEY); } catch { return null; }
 }
 export const lang = stored() === 'en' ? 'en' : 'sv';
 export const locale = lang === 'en' ? 'en-US' : 'sv-SE';

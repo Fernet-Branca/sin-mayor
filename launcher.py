@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sexuland-launcher: uppdaterar spelet, startar en lokal server och öppnar ett spelfönster.
+"""Sin Mayor-launcher: uppdaterar spelet, startar en lokal server och öppnar ett spelfönster.
 
 Kräver bara Python 3.8+. En git-klon uppdateras med git, en nedladdad zip direkt från GitHub.
 """
@@ -26,9 +26,9 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent
 GAME_DIR = ROOT / "game"
 RELEASE_BRANCH = "main"
-REPO = "Fernet-Branca/sexuland"
+REPO = "Fernet-Branca/sin-mayor"
 STATE_FILE = ".update.json"  # vad zip-uppdateringen senast installerade
-FROZEN = getattr(sys, "frozen", False)  # startad via Sexuland.exe
+FROZEN = getattr(sys, "frozen", False)  # startad via SinMayor.exe
 PLAYER_FILES = ("launcher.py", "game/", "LICENSE", "README.md")  # det exe-versionen behöver
 MAX_SAVE = 8 * 1024 * 1024
 SLOT_RE = re.compile(r"^[\w \-.()!]{1,40}$")
@@ -53,7 +53,7 @@ def version(repo=ROOT):
 
 
 def download(url, accept="*/*"):
-    request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "sexuland-launcher"})
+    request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "sin-mayor-launcher"})
     with urllib.request.urlopen(request, timeout=25) as response:
         return response.read()
 
@@ -148,31 +148,22 @@ def update(repo=ROOT, branch=RELEASE_BRANCH, fetch=download):
 
 
 def user_data_dir():
-    """Där sparfilerna låg tidigare, i användarens egna mappar."""
+    """Reservplats för sparfiler när spelmappen inte går att skriva i."""
     if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA", Path.home())) / "Sexuland" / "saves"
+        return Path(os.environ.get("APPDATA", Path.home())) / "SinMayor" / "saves"
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Sexuland" / "saves"
-    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sexuland" / "saves"
+        return Path.home() / "Library" / "Application Support" / "SinMayor" / "saves"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sin-mayor" / "saves"
 
 
-def save_dir(root=ROOT, old=None):
-    """Mappen saves i spelets mapp. Gamla sparningar kopieras dit första gången."""
-    custom = os.environ.get("SEXULAND_SAVES")
-    path = Path(custom) if custom else Path(root) / "saves"
-    old = old or user_data_dir()
+def save_dir(root=ROOT):
+    """Mappen saves i spelets mapp."""
+    path = Path(os.environ.get("SINMAYOR_SAVES") or Path(root) / "saves")
     try:
-        first = not path.exists()
         path.mkdir(parents=True, exist_ok=True)
-    except OSError:  # spelmappen går inte att skriva i
-        old.mkdir(parents=True, exist_ok=True)
-        return old
-    if first and not custom and old.is_dir():
-        for file in old.glob("*.json"):
-            try:
-                shutil.copy2(file, path / file.name)
-            except OSError:
-                pass
+    except OSError:
+        path = user_data_dir()
+        path.mkdir(parents=True, exist_ok=True)
     return path
 
 
@@ -236,7 +227,7 @@ def make_server(port, saves, info):
             self.wfile.write(data)
 
         def authorized(self):
-            return self.local() and secrets.compare_digest(self.headers.get("X-Sexuland-Token", ""), token)
+            return self.local() and secrets.compare_digest(self.headers.get("X-SinMayor-Token", ""), token)
 
         def slot_path(self):
             name = unquote(self.path[len("/api/saves/"):])
@@ -354,7 +345,7 @@ def stop_when_closed(server, grace=15.0, startup=None):
 
 
 def load_webview():
-    """pywebview ger ett riktigt eget spelfönster. Det följer med i Sexuland.exe och är annars valfritt."""
+    """pywebview ger ett riktigt eget spelfönster. Det följer med i SinMayor.exe och är annars valfritt."""
     try:
         import webview
     except Exception:  # saknas eller går inte att ladda
@@ -367,7 +358,7 @@ def native_window(webview, server, url, storage):
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     try:
-        window = webview.create_window("Sexuland", url, width=1440, height=900, min_size=(900, 600))
+        window = webview.create_window("Sin Mayor", url, width=1440, height=900, min_size=(900, 600))
 
         def close_on_quit():  # "Avsluta" i spelmenyn stoppar servern, då ska fönstret bort
             serving.join()
@@ -396,15 +387,15 @@ def reload_launcher():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Starta Sexuland")
+    parser = argparse.ArgumentParser(description="Starta Sin Mayor")
     parser.add_argument("--no-update", action="store_true", help="hoppa över git-uppdatering")
     parser.add_argument("--no-browser", action="store_true", help="öppna inget fönster")
     parser.add_argument("--tab", action="store_true", help="spela i en vanlig webbläsarflik i stället för eget fönster")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
 
-    print("=== SEXULAND ===")
-    message = os.environ.pop("SEXULAND_UPDATED", None)
+    print("=== SIN MAYOR ===")
+    message = os.environ.pop("SINMAYOR_UPDATED", None)
     if args.no_update:
         message = "Uppdateringskontroll avstängd."
     elif not message:
@@ -412,7 +403,7 @@ def main(argv=None):
         updated, message = update()
         if updated:
             # Starta om så att även launchern själv kör den nya koden
-            os.environ["SEXULAND_UPDATED"] = message
+            os.environ["SINMAYOR_UPDATED"] = message
             if FROZEN:  # exe-filen är densamma: läs in den nya launchern direkt
                 return reload_launcher().main(argv)
             command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]

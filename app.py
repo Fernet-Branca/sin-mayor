@@ -1,4 +1,4 @@
-# Skalet som byggs till Sexuland.exe. Det kör launcher.py från mappen bredvid,
+# Skalet som byggs till SinMayor.exe. Det kör launcher.py från mappen bredvid,
 # så att spelet och launchern kan uppdateras utan att exe-filen byts.
 import importlib.util
 import sys
