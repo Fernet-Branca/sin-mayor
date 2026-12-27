@@ -99,6 +99,18 @@ class UpdateTest(unittest.TestCase):
             self.assertIn("krockar", message)
             self.assertEqual((root / "launcher.py").read_text(), "min ändring")
 
+    def test_exe_install_only_gets_player_files(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name in ("launcher.py", "game/index.html", "tests/x.py", ".github/y.yml"):
+                archive.writestr(f"r/{name}", "1")
+        fetch = lambda url, accept="": b"e" * 40 if "api.github.com" in url else buffer.getvalue()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(launcher, "FROZEN", True):
+            self.assertTrue(launcher.update(tmp, fetch=fetch)[0])
+            self.assertTrue((Path(tmp) / "game/index.html").is_file())
+            self.assertFalse((Path(tmp) / "tests").exists())
+            self.assertFalse((Path(tmp) / ".github").exists())
+
     def test_zip_update_stays_inside_folder_and_survives_offline(self):
         def evil(url, accept=""):
             if "api.github.com" in url:

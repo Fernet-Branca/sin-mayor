@@ -1,0 +1,65 @@
+name: Bygg Sexuland för Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: windows
+
+jobs:
+  bygg:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Testa launchern
+        run: python -m unittest discover -s tests
+      - name: Bygg Sexuland.exe
+        run: |
+          python -m pip install pyinstaller
+          pyinstaller --onefile --noconsole --name Sexuland --icon assets/sexuland.ico app.py
+      - name: Packa
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory paket/Sexuland | Out-Null
+          Copy-Item dist/Sexuland.exe, launcher.py, LICENSE, README.md paket/Sexuland
+          Copy-Item game paket/Sexuland -Recurse
+          Compress-Archive -Path paket/Sexuland -DestinationPath Sexuland-windows.zip
+      - name: Provkör exe-filen
+        shell: pwsh
+        run: |
+          Expand-Archive Sexuland-windows.zip -DestinationPath prov
+          foreach ($flags in @("--no-update --no-browser --port 8765", "--no-browser --port 8766")) {
+            $port = $flags.Split(" ")[-1]
+            Start-Process prov/Sexuland/Sexuland.exe -ArgumentList $flags
+            $ok = $false
+            foreach ($i in 1..60) {
+              Start-Sleep 1
+              try {
+                $info = Invoke-RestMethod "http://127.0.0.1:$port/api/info"
+                $page = Invoke-WebRequest "http://127.0.0.1:$port/" -UseBasicParsing
+                if ($info.server -and $page.Content -match "Sexuland") { $ok = $true; break }
+              } catch {}
+            }
+            Write-Host "$flags -> $ok $($info.update) $($info.version)"
+            Stop-Process -Name Sexuland -Force -ErrorAction SilentlyContinue
+            if (-not $ok) { Get-Content prov/Sexuland/launcher.log -ErrorAction SilentlyContinue; exit 1 }
+          }
+          if (-not (Test-Path prov/Sexuland/saves)) { Write-Host "mappen saves saknas"; exit 1 }
+      - name: Publicera
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view windows >/dev/null 2>&1; then
+            gh release upload windows Sexuland-windows.zip --clobber
+          else
+            gh release create windows Sexuland-windows.zip --latest --title "Sexuland för Windows" \
+              --notes "Ladda ner Sexuland-windows.zip, packa upp och starta Sexuland.exe. Spelet uppdaterar sig själv."
+          fi

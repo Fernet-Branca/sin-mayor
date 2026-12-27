@@ -5,6 +5,7 @@ Kräver bara Python 3.8+. En git-klon uppdateras med git, en nedladdad zip direk
 """
 import argparse
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -27,6 +28,8 @@ GAME_DIR = ROOT / "game"
 RELEASE_BRANCH = "main"
 REPO = "Fernet-Branca/sexuland"
 STATE_FILE = ".update.json"  # vad zip-uppdateringen senast installerade
+FROZEN = getattr(sys, "frozen", False)  # startad via Sexuland.exe
+PLAYER_FILES = ("launcher.py", "game/", "LICENSE", "README.md")  # det exe-versionen behöver
 MAX_SAVE = 8 * 1024 * 1024
 SLOT_RE = re.compile(r"^[\w \-.()!]{1,40}$")
 
@@ -79,7 +82,7 @@ def zip_update(root, branch=RELEASE_BRANCH, fetch=download):
             files = {}
             for entry in archive.infolist():
                 name = entry.filename.partition("/")[2]  # första mappen är repots namn och version
-                if not name or entry.is_dir():
+                if not name or entry.is_dir() or (FROZEN and not name.startswith(PLAYER_FILES)):
                     continue
                 target = (root / name).resolve()
                 if root not in target.parents:
@@ -350,6 +353,14 @@ def stop_when_closed(server, grace=15.0, startup=None):
     threading.Thread(target=watch, daemon=True).start()
 
 
+def reload_launcher():
+    spec = importlib.util.spec_from_file_location("launcher_updated", Path(__file__).resolve())
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.HEADLESS = HEADLESS
+    return module
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Starta Sexuland")
     parser.add_argument("--no-update", action="store_true", help="hoppa över git-uppdatering")
@@ -368,6 +379,8 @@ def main(argv=None):
         if updated:
             # Starta om så att även launchern själv kör den nya koden
             os.environ["SEXULAND_UPDATED"] = message
+            if FROZEN:  # exe-filen är densamma: läs in den nya launchern direkt
+                return reload_launcher().main(argv)
             command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]
             if sys.platform == "win32":
                 try:

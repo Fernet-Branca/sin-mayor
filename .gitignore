@@ -3,6 +3,9 @@ __pycache__/
 /saves/
 /launcher.log
 *.tmp
+/dist/
+/build/
+*.spec
 *.pyc
 node_modules/
 .DS_Store

@@ -2,7 +2,13 @@
 
 En sexig citybuilder i pixelgrafik: Sims möter SimCity, i ett neonljus där maffia, politik och vuxennöjen styr. **18+.**
 
-## Starta
+## Windows: ladda ner och spela
+
+[**Sexuland-windows.zip**](https://github.com/Fernet-Branca/sexuland/releases/download/windows/Sexuland-windows.zip): packa upp mappen och dubbelklicka `Sexuland.exe`. Inget annat behöver installeras, och spelet uppdaterar sig själv.
+
+Programmet är inte signerat, så Windows kan varna första gången: välj **Mer information → Kör ändå**.
+
+## Mac, Linux och från källkoden
 
 Kräver [Python 3.8+](https://www.python.org/downloads/). Inga andra paket behövs.
 
