@@ -1,0 +1,230 @@
+// Dialoger: ekonomi, politik, undre världen, folk, mål, spara/ladda, hjälp.
+import { BUILDINGS } from '../data/buildings.js';
+import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
+import { voteShare, campaign, PROMISES } from '../sim/politics.js';
+import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
+import { isIllegal } from '../sim/sim.js';
+import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
+import { BOSS_NEEDS, LOOKS, PROTECTION, SOCIAL, protect, visit } from '../sim/boss.js';
+import { EMOTIONS, NEEDS, fill } from '../sim/people.js';
+
+export const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const money = (v) => `${v < 0 ? '−' : ''}$${Math.abs(Math.round(v)).toLocaleString('sv-SE')}`;
+export const bar = (v, color = '#ff3ea5') => `<span class="bar"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${color}"></i></span>`;
+
+function chart(history, key, color, label) {
+  if (history.length < 2) return '';
+  const vals = history.map((h) => h[key]);
+  const min = Math.min(0, ...vals), max = Math.max(1, ...vals);
+  const pts = vals.map((v, i) => `${(i / (vals.length - 1)) * 200},${48 - ((v - min) / (max - min)) * 46}`).join(' ');
+  return `<figure><figcaption>${label}: ${Math.round(vals.at(-1)).toLocaleString('sv-SE')}</figcaption><svg viewBox="0 0 200 50" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="1.5" points="${pts}"/></svg></figure>`;
+}
+
+export const PANELS = {
+  economy: {
+    title: '💰 Ekonomi',
+    html(s) {
+      const st = s.stats;
+      if (!st) return '<p>Låt tiden gå en dag först.</p>';
+      const m = st.money;
+      const row = (n, v) => `<tr><td>${n}</td><td class="${v < 0 ? 'neg' : 'pos'}">${money(v)}</td></tr>`;
+      return `<div class="cols"><section><h3>Per månad</h3><table>
+        ${row('Hyror', m.rent)}${row('Inkomstskatt', m.tax)}${row('Försäljning', m.sales)}${row('Export', m.export)}${row('Tvättade pengar', m.other)}
+        ${row('Drift och löner', -m.upkeep)}${row('Import av råvaror', -m.imports)}${row('Lagar och program', -m.policy)}${row('Ränta', -m.loan)}
+        <tr class="sum"><td>Resultat</td><td class="${st.profit < 0 ? 'neg' : 'pos'}">${money(st.profit)}</td></tr></table>
+        <h3>Svarta pengar</h3><p>In: ${money(st.dirtyIn)}/mån · Tvättkapacitet: ${money(st.launderCap)}/mån</p></section>
+      <section><h3>Reglage</h3>
+        <label>Skatt: <b>${s.taxRate} %</b><input type="range" min="0" max="30" value="${s.taxRate}" data-input="tax"></label>
+        <label>Hyresnivå: <b>${s.rentLevel} %</b><input type="range" min="50" max="180" step="5" value="${s.rentLevel}" data-input="rent"></label>
+        <h3>Lån</h3><p>Skuld: ${money(s.loan)} (1,2 % ränta per månad)</p>
+        <button data-act="loan">Låna $5 000</button> <button data-act="repay" ${s.loan && s.cash >= 5000 ? '' : 'disabled'}>Amortera $5 000</button></section></div>
+      <h3>Lager</h3><p class="chips">${Object.entries(RESOURCES).map(([k, r]) => `<span>${r.icon} ${r.name}: ${Math.floor(s.res[k])}</span>`).join('')}</p>
+      <div class="charts">${chart(s.history, 'cash', '#ffd23e', 'Kassa')}${chart(s.history, 'pop', '#5ad1ff', 'Invånare')}${chart(s.history, 'happy', '#9dff6b', 'Lycka')}${chart(s.history, 'crime', '#ff5964', 'Brott')}</div>`;
+    },
+    act(s, a) {
+      if (a === 'loan') { if (s.loan >= 30000) return 'Banken säger nej.'; s.loan += 5000; s.cash += 5000; }
+      if (a === 'repay' && s.loan >= 5000 && s.cash >= 5000) { s.loan -= 5000; s.cash -= 5000; }
+      return null;
+    },
+    input(s, key, v) { if (key === 'tax') s.taxRate = v; if (key === 'rent') s.rentLevel = v; },
+  },
+  politics: {
+    title: '🗳️ Politik',
+    html(s) {
+      const share = voteShare(s);
+      const left = s.election.day - s.day;
+      const e = s.election;
+      const hall = s.buildings.some((b) => b.type === 'cityhall');
+      const mood = s.stats?.mood || {};
+      const open = left <= 90;
+      const res = e.result ? `<p>Förra valet: ${e.result.share} % – ${e.result.won ? 'vinst' : 'förlust'}. ${esc(e.result.note)}</p>` : '';
+      return `<div class="cols"><section><h3>Opinion</h3><p class="big">${Math.round(share)} % stöder dig</p>${bar(share, share >= 50 ? '#9dff6b' : '#ff5964')}
+        <p>Val om <b>${left}</b> dagar. Du behöver 50 %.</p>${res}
+        ${Object.entries(FACTIONS).map(([k, f]) => `<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
+        <h3>Valkampanj</h3>${open ? `
+          <label>Vallöfte: <select data-field="promise">${Object.entries(PROMISES).map(([k, p]) => `<option value="${k}">${p.text}</option>`).join('')}</select></label>
+          <button data-act="speech" ${e.done?.speech ? 'disabled' : ''}>Håll tal och lova</button>
+          <button data-act="party" ${e.done?.party ? 'disabled' : ''}>Valfest (${money(500 + s.citizens.length * 10)})</button>
+          <button data-act="buy" class="dirty" ${e.done?.buy ? 'disabled' : ''}>Köp röster (${money(1000 + s.citizens.length * 15)} svart)</button>
+          <button data-act="rig" class="dirty" ${e.rigged ? 'disabled' : ''}>Rigga valet (${money(3000 + s.citizens.length * 20)} svart)</button>`
+          : '<p class="dim">Öppnar 90 dagar före valet.</p>'}
+        ${s.promises.length ? `<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${PROMISES[p.id].text} – ${p.due - s.day} dagar kvar</li>`).join('')}</ul>` : ''}
+      </section><section><h3>Lagar</h3>${hall ? '' : '<p class="neg">Bygg ett Stadshus för att stifta lagar.</p>'}
+        ${Object.entries(POLICIES).map(([k, p]) => `<div class="policy ${s.policies[k] ? 'on' : ''}"><button data-act="policy" data-id="${k}" ${hall || p.secret ? '' : 'disabled'}>${s.policies[k] ? 'PÅ' : 'AV'}</button>
+          <div><b>${p.name}</b><small>${p.desc} ${p.dirtyCost ? `(${money(p.dirtyCost)} svart/mån)` : p.cost || p.perCap ? `(${money(p.cost + (p.perCap || 0) * s.citizens.length)}/mån)` : ''}</small></div></div>`).join('')}</section></div>`;
+    },
+    act(s, a, id, fields) {
+      if (a === 'policy') { s.policies[id] = !s.policies[id]; return null; }
+      return campaign(s, a, fields.promise);
+    },
+  },
+  underworld: {
+    title: '🕶️ Undre världen',
+    html(s) {
+      const illegal = s.buildings.filter((b) => isIllegal(s, BUILDINGS[b.type])).length;
+      return `<div class="cols"><section><h3>Läget</h3>
+        <p class="big">${'★'.repeat(stars(s))}${'☆'.repeat(5 - stars(s))}</p><div class="stat"><span>Hetta</span>${bar(s.heat, '#ff5964')}</div>
+        <p>Torpeder: <b>${s.stats?.thugs ?? 2}</b> · Olagliga verksamheter: <b>${illegal}</b> · Missbrukare: <b>${s.stats?.addicts ?? 0}</b></p>
+        <p class="dim">Vid hög hetta kommer razzior. Håller den sig över 90 i två månader blir du åtalad. Mutor, advokater och tid kyler ner.</p>
+        <button data-act="lawyer" ${s.cash >= 3000 ? '' : 'disabled'}>Anlita advokater ($3 000, −15 hetta)</button>
+        <h3>Rivaler</h3>${s.gangs.map((g) => {
+    const i = GANGS.find((q) => q.id === g.id);
+    if (g.dead) return `<div class="card dim"><b>${i.name}</b> – utplånade</div>`;
+    return `<div class="card"><b style="color:${i.color}">${i.name}</b> · ${i.boss} ${g.allied ? '· 🤝 allierade' : ''}
+      <div class="stat"><span>Styrka</span>${bar(g.strength, i.color)}</div><div class="stat"><span>Relation ${Math.round(g.relation)}</span>${bar((g.relation + 100) / 2, '#5ad1ff')}</div>
+      <button data-act="pay" data-id="${g.id}">Betala tribut (${money(500 + g.strength * 25)})</button>
+      <button data-act="ally" data-id="${g.id}" ${g.allied ? 'disabled' : ''}>Alliera ($6 000 svart)</button>
+      <button data-act="attack" data-id="${g.id}" class="dirty">Anfall</button></div>`;
+  }).join('')}</section>
+      <section><h3>Snabba jobb</h3><p class="dim">Körs direkt med dina torpeder. Stora stötar planeras under 🎭 Kupper.</p>${Object.entries(OPS).map(([k, o]) => {
+    const wait = (s.opsReady[k] || 0) - s.day;
+    return `<div class="card"><b>${o.name}</b><small>${o.desc}</small><small>${o.thugs} torpeder · förberedelser ${money(o.cost)} · byte ${money(o.reward[0])}–${money(o.reward[1])} · chans ${Math.round(opChance(s, o) * 100)} %</small>
+      <button data-act="op" data-id="${k}" ${wait > 0 ? 'disabled' : ''}>${wait > 0 ? `Ligg lågt ${wait} d` : 'Kör!'}</button></div>`;
+  }).join('')}</section></div>`;
+    },
+    act(s, a, id) {
+      if (a === 'lawyer') { if (s.cash < 3000) return 'Inte råd.'; s.cash -= 3000; s.heat = Math.max(0, s.heat - 15); return null; }
+      if (a === 'op') return runOp(s, id).msg;
+      return gangAction(s, id, a);
+    },
+  },
+  people: {
+    title: '👥 Invånare',
+    html(s, ui) {
+      const sel = s.citizens.find((c) => c.id === ui.selectedCitizen);
+      const sorted = [...s.citizens].sort((a, b) => a.happy - b.happy).slice(0, 80);
+      return `<div class="cols"><section><h3>Missnöjdast först (${s.citizens.length} st)</h3><div class="list">
+        ${sorted.map((c) => `<button class="row" data-act="pick" data-id="${c.id}">${mood(c)} ${esc(c.name)}, ${c.age} <small>${TRAITS[c.trait].name}</small></button>`).join('') || '<p>Ingen bor här än.</p>'}</div></section>
+        <section>${sel ? citizenCard(s, sel) : '<p class="dim">Välj en invånare, eller klicka på någon på gatan.</p>'}</section></div>`;
+    },
+    act(s, a, id, f, ui) { if (a === 'pick') ui.selectedCitizen = Number(id); return null; },
+  },
+  boss: {
+    title: '👑 Bossen',
+    html(s) {
+      const b = s.boss;
+      const home = s.buildings.find((q) => q.id === b.home), here = s.buildings.find((q) => q.id === b.inside);
+      const friends = s.citizens.filter((c) => (c.rel || 0) > 20).sort((x, y) => y.rel - x.rel).slice(0, 8);
+      const enemies = s.citizens.filter((c) => (c.rel || 0) < -10).slice(0, 4);
+      return `<div class="cols"><section><h3>${esc(b.name)}</h3>
+        <p>${here ? `Befinner sig på ${BUILDINGS[here.type].name}.` : b.path.length ? 'På väg genom stan.' : 'Står på gatan.'}</p>
+        ${BOSS_NEEDS.map(([k, n]) => `<div class="stat"><span>${n}</span>${bar(b[k], b[k] < 30 ? '#ff5964' : '#ffd23e')}</div>`).join('')}
+        <p class="dim">En boss som mår bra och är respekterad vinner lättare val. Klicka på en gata för att gå dit, på ett hus för att besöka det. F håller kameran på dig.</p>
+        <label>Kläder<select data-look>${Object.entries(LOOKS).map(([k, n]) => `<option value="${k}" ${k === b.look ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <button data-act="auto" class="${b.auto ? 'on' : ''}">${b.auto ? '✔ Sköter sig själv' : 'Sköter sig inte själv'}</button>
+        <button data-act="home" ${home ? '' : 'disabled'}>🏠 Gå hem${home ? ` (${BUILDINGS[home.type].name})` : ''}</button></section>
+      <section><h3>Säkerhet</h3><p>${b.attempts} attentat överlevda.</p>
+        ${Object.entries(PROTECTION).map(([k, p]) => { const have = k === 'guard' ? b.guards : b[k]; return `<div class="card"><b>${p.name}</b><small>${have} av ${p.max}${p.wage ? ` · lön ${money(p.wage)}/mån` : ''}</small><button data-act="protect" data-id="${k}" ${have >= p.max ? 'disabled' : ''}>Skaffa (${money(p.cost)})</button></div>`; }).join('')}
+        <h3>Vänner</h3>${friends.map((c) => `<button class="row" data-citizen="${c.id}" data-closeafter>${EMOTIONS[c.emotion]?.icon || '🙂'} ${esc(c.name)} <small>relation ${Math.round(c.rel)}</small></button>`).join('') || '<p class="dim">Inga än. Klicka på folk på gatan och prata med dem.</p>'}
+        ${enemies.length ? `<h3>Fiender</h3>${enemies.map((c) => `<button class="row" data-citizen="${c.id}" data-closeafter>${EMOTIONS[c.emotion]?.icon || '😠'} ${esc(c.name)}</button>`).join('')}` : ''}</section></div>`;
+    },
+    act(s, a, id) {
+      if (a === 'auto') { s.boss.auto = !s.boss.auto; return null; }
+      if (a === 'protect') return protect(s, id);
+      if (a === 'home') { const h = s.buildings.find((q) => q.id === s.boss.home); return h ? visit(s, h) : null; }
+      return null;
+    },
+  },
+  heists: {
+    title: '🎭 Kupper',
+    html(s, ui) {
+      const plan = (ui.plan ||= { target: 'jeweler', approach: 'stealth', gear: [] });
+      const h = s.heist, t = TARGETS[plan.target];
+      const { team, missing } = lineup(s, plan.target);
+      const wait = (s.heistCooldown[plan.target] || 0) - s.day;
+      const member = (c, extra) => `<div class="card"><b>${ROLES[c.role].icon} ${esc(c.name)}</b><small>${ROLES[c.role].name} · skicklighet ${'★'.repeat(c.skill)}${'☆'.repeat(5 - c.skill)} · lön ${money(c.wage)}/mån</small>${extra}</div>`;
+      const last = s.heistResult;
+      return `<div class="cols"><section><h3>Planera stöten</h3>${h ? `<div class="card"><b>${TARGETS[h.target].name}</b><small>${APPROACHES[h.approach].name} · chans ${Math.round(h.odds)} % · ${h.phase === 0 ? `förberedelser, ${Math.max(0, h.next - s.day)} dagar kvar` : 'pågår just nu'}</small>${bar(Math.min(100, ((s.day - h.start) / (h.end - h.start)) * 100), '#ffd23e')}</div>` : `
+        <label>Mål<select data-plan="target">${Object.entries(TARGETS).map(([k, q]) => `<option value="${k}" ${k === plan.target ? 'selected' : ''}>${q.name} (${money(q.take[0])}–${money(q.take[1])})</option>`).join('')}</select></label>
+        <label>Metod<select data-plan="approach">${Object.entries(APPROACHES).map(([k, a]) => `<option value="${k}" ${k === plan.approach ? 'selected' : ''}>${a.name}</option>`).join('')}</select></label>
+        <p class="dim">${APPROACHES[plan.approach].desc}</p>
+        <p>Utrustning:</p>${Object.entries(GEAR).map(([k, g]) => `<button data-act="gear" data-id="${k}" class="${plan.gear.includes(k) ? 'on' : ''}">${g.name} ${money(g.cost)}</button>`).join(' ')}
+        <p>Behövs: ${t.roles.map((r) => `<span class="${missing.includes(r) ? 'neg' : 'pos'}">${ROLES[r].icon} ${ROLES[r].name}</span>`).join(' · ')}</p>
+        <p>Ligan: ${team.map((c) => esc(c.name)).join(', ') || '–'}</p>
+        <p class="big">${missing.length ? 'Fyll ligan först' : `${odds(s, plan.target, plan.approach, plan.gear)} % chans`}</p>
+        <button data-act="start" ${missing.length || wait > 0 ? 'disabled' : ''}>${wait > 0 ? `Bevakat ${wait} dagar till` : `Kör igång (${money(heistCost(plan.target, plan.gear))})`}</button>`}
+        ${last ? `<p class="${last.success ? 'pos' : 'neg'}">Senast: ${TARGETS[last.target].name} – ${last.success ? `lyckades, ${money(last.gain)}` : `misslyckades. ${esc(last.fallen.join(', '))}`}</p>` : ''}
+      </section><section><h3>Din liga (${s.crew.length}/8)</h3>
+        ${s.crew.map((c) => member(c, `<small>Lojalitet ${Math.round(c.loyalty)} · ${{ ready: 'redo', job: 'på jobb', hurt: 'skadad', jail: 'sitter inne' }[c.status]}</small>${c.status === 'jail' ? `<button data-act="bail" data-id="${c.id}">Betala borgen</button> ` : ''}<button data-act="fire" data-id="${c.id}">Sparka</button>`)).join('') || '<p class="dim">Tomt. Värva folk nedan, eller bli vän med invånare.</p>'}
+        <h3>Att värva</h3>${s.recruits.map((c) => member(c, `<button data-act="hire" data-id="${c.id}">Värva (${money(c.hire)})</button>`)).join('') || '<p class="dim">Låt tiden gå.</p>'}</section></div>`;
+    },
+    act(s, a, id, fields, ui) {
+      const plan = ui.plan;
+      if (a === 'gear') { plan.gear = plan.gear.includes(id) ? plan.gear.filter((g) => g !== id) : [...plan.gear, id]; return null; }
+      if (a === 'start') return startHeist(s, plan.target, plan.approach, plan.gear);
+      if (a === 'hire') return hire(s, Number(id));
+      if (a === 'fire') return fireMember(s, Number(id));
+      if (a === 'bail') return bail(s, Number(id));
+      return null;
+    },
+  },
+  goals: {
+    title: '🏆 Mål',
+    html(s) {
+      const news = `<h3>Nyheter</h3><ul class="news">${s.news.slice(0, 20).map((n) => `<li><small>dag ${n.day}</small> ${esc(n.text)}</li>`).join('') || '<li>Lugnt än så länge.</li>'}</ul>`;
+      if (s.mode === 'sandbox') return `<p>Fri lek: inga krav, du kan inte förlora.</p>${news}`;
+      return `<div class="cols"><section>${CHAPTERS.map((c, i) => {
+        if (i > s.chapter) return `<p class="dim">🔒 ${c.title}</p>`;
+        if (i < s.chapter) return `<p class="pos">✔ ${c.title}</p>`;
+        return `<h3>${c.title}</h3><p>${c.intro}</p><ul>${c.goals.map((g) => { const v = s.stats ? g.now(s) : 0; return `<li class="${v >= g.target ? 'pos' : ''}">${g.text} <small>${v} / ${g.target}</small></li>`; }).join('')}</ul>${c.reward ? `<p>Belöning: ${money(c.reward)}</p>` : ''}`;
+      }).join('')}</section><section>${news}</section></div>`;
+    },
+  },
+  help: {
+    title: '❓ Så spelar du',
+    html: () => `<div class="cols"><section><h3>Styrning</h3><ul>
+      <li>Vänsterklick: bygg eller välj</li><li>Dra: lägg väg / riv med bulldozern / flytta kartan</li>
+      <li>Höger- eller mittknapp och dra, WASD eller piltangenter: flytta</li><li>Mushjul eller + / −: zooma</li>
+      <li>Utan verktyg: klicka på en gata så går bossen dit · F: följ bossen</li><li>Klicka på människor, hus och ikoner på kartan</li>
+      <li>Mellanslag: paus · 1, 2, 3: hastighet</li><li>R: väg · B: bulldozer · Esc: avbryt / meny</li><li>M: ljud av/på · F5: snabbspara · F9: snabbladda</li></ul></section>
+      <section><h3>Grunderna</h3><ul>
+      <li>Alla byggnader behöver väg, ström och vatten.</li><li>Bostäder lockar folk. Folk vill ha jobb, mat, nöje, vård och trygghet.</li>
+      <li>Olagliga verksamheter ger <b>svarta pengar</b>. Tvätta dem i biltvätt, casino, bank eller strippklubb.</li>
+      <li>Droger produceras, säljs via langare och smugglas. De ger pengar, missbruk, brott och hetta.</li>
+      <li>Vinn valet varje år. Grupperna vill olika saker.</li>
+      <li>Larm (bränder, rån, olyckor) löses med brandstation, polis och vård, eller med pengar.</li>
+      <li>Värva en liga och planera kupper. Sköt om din boss och se upp för attentat.</li></ul></section></div>`,
+  },
+};
+
+export const mood = (c) => (c.happy > 70 ? '😄' : c.happy > 50 ? '🙂' : c.happy > 32 ? '😐' : '😠');
+
+export function citizenCard(s, c) {
+  fill(c);
+  const home = s.buildings.find((b) => b.id === c.home);
+  const job = s.buildings.find((b) => b.id === c.job);
+  const partner = c.partner && s.citizens.find((q) => q.id === c.partner);
+  const feeling = EMOTIONS[c.emotion] || EMOTIONS.content;
+  const thought = c.addict > 30 ? '"Bara en gång till..."' : !home ? '"Jag sover på en parkbänk."' : c.safety < 40 ? '"Man vågar knappt gå ut."' : !c.job && c.works ? '"Någon som anställer?"'
+    : c.food < 50 ? '"Var får man tag på mat?"' : c.rest < 40 ? '"Jag får ingen sömn."' : c.social < 35 ? '"Ingen ringer längre."' : c.love > 85 ? '"Jag tror det är på riktigt."' : c.fun < 45 ? '"Den här stan är död."' : c.vice < 40 ? '"Lite spänning vore inte fel."'
+      : c.health < 45 ? '"Jag mår inget vidare."' : c.status < 30 ? '"Ingen respekterar en sån som jag."' : c.happy > 70 ? '"Bästa stan jag bott i!"' : '"Det går väl an."';
+  const values = { food: c.food, rest: c.rest, fun: c.fun, social: c.social, love: c.love, vice: c.vice, safety: c.safety, status: c.status, health: c.health };
+  return `<h3>${feeling.icon} ${esc(c.name)}, ${c.age} år</h3><p>${feeling.name} · ${TRAITS[c.trait].name} · ${FACTIONS[c.faction].name}</p><p><i>${thought}</i></p>
+    <p>Bor: ${home ? BUILDINGS[home.type].name : 'hemlös'}<br>Jobb: ${job ? BUILDINGS[job.type].name : c.works ? 'arbetslös' : 'jobbar inte'}<br>Sparpengar: ${money(c.money)}<br>Partner: ${partner ? esc(partner.name) : 'singel'}</p>
+    <div class="stat"><span>Om dig: ${Math.round(c.rel)}</span>${bar((c.rel + 100) / 2, '#5ad1ff')}</div>
+    <div class="social">${Object.entries(SOCIAL).map(([k, a]) => `<button data-social="${k}" data-id="${c.id}" ${a.need && c.rel < a.need ? 'disabled' : ''} title="${a.need ? `Kräver relation ${a.need}` : a.cost ? money(a.cost) : ''}">${a.label}</button>`).join('')}</div>
+    <div class="stat"><span>Lycka</span>${bar(c.happy, '#9dff6b')}</div>
+    ${NEEDS.map(([k, n]) => `<div class="stat"><span>${n}</span>${bar(values[k])}</div>`).join('')}
+    <div class="stat"><span>Beroende</span>${bar(c.addict, '#b23eff')}</div>
+    ${c.memo.length ? `<p class="dim">Minns:<br>${c.memo.map((m) => `dag ${m.day}: ${esc(m.text)}`).join('<br>')}</p>` : ''}`;
+}

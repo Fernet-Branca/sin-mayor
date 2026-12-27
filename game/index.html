@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sexuland</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>💋</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <button id="menubtn" title="Meny (Esc)">☰</button>
+  <div id="cash" class="chip"></div><div id="dirty" class="chip dirtych"></div><div id="pop" class="chip"></div>
+  <div id="happy" class="chip"></div><div id="heat" class="chip"></div><div id="date" class="chip"></div>
+  <div class="speeds"><button data-speed="0" title="Paus">❚❚</button><button data-speed="1">▶</button><button data-speed="3">▶▶</button><button data-speed="8">▶▶▶</button></div>
+  <button id="mute" title="Ljud av/på (M)">🔊</button>
+  <nav>
+    <button data-panel="economy">💰<span>Ekonomi</span></button><button data-panel="politics">🗳️<span>Politik</span></button>
+    <button data-panel="boss">👑<span>Bossen</span></button><button data-panel="underworld">🕶️<span>Undre världen</span></button><button data-panel="heists">🎭<span>Kupper</span></button><button data-panel="people">👥<span>Folk</span></button>
+    <button data-panel="goals">🏆<span>Mål</span></button><button data-panel="help">❓</button>
+  </nav>
+</header>
+<main>
+  <canvas id="view"></canvas>
+  <div id="markers"></div>
+  <div id="leftcol"><div id="warnings"></div><div id="incidents"></div></div>
+  <div id="goalbox"></div>
+  <aside id="info" hidden></aside>
+  <div id="tooltip"></div>
+  <div id="tools">
+    <select id="overlay" title="Kartlager">
+      <option value="">Vanlig karta</option><option value="crime">Brottslighet</option><option value="police">Polis</option><option value="fire">Brandskydd</option>
+      <option value="health">Vård</option><option value="school">Skola</option><option value="beauty">Trivsel</option><option value="pollution">Utsläpp</option><option value="illegal">Olagligt</option>
+    </select>
+    <select data-gfx="daytime" title="Dygn"><option value="auto">🌗 Dygnet går</option><option value="day">☀️ Alltid dag</option><option value="night">🌙 Alltid natt</option></select>
+    <select data-gfx="weather" title="Väder"><option value="auto">⛅ Växlande</option><option value="clear">Uppehåll</option><option value="rain">🌧️ Regn</option></select>
+    <select data-gfx="quality" title="Grafikkvalitet"><option value="high">Grafik: hög</option><option value="low">Grafik: låg</option></select>
+    <button id="follow" title="Följ bossen (F)">👑 Följ (F)</button>
+    <button id="bulldoze">🚜 Riv (B)</button>
+  </div>
+  <div id="toasts"></div>
+</main>
+<footer>
+  <div id="cats"></div>
+  <div id="items"></div>
+  <div id="news"></div>
+</footer>
+<div id="modal" class="veil" hidden></div>
+<div id="event" class="veil" hidden></div>
+<div id="crisis" class="veil" hidden></div>
+<div id="end" class="veil" hidden></div>
+<div id="menu" class="veil" hidden></div>
+<noscript>Spelet kräver JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

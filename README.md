@@ -1,1 +1,80 @@
-# sexuland
+# Sexuland 💋
+
+En sexig citybuilder i pixelgrafik: Sims möter SimCity, i ett neonljus där maffia, politik och vuxennöjen styr. **18+.**
+
+## Starta
+
+Kräver [Python 3.8+](https://www.python.org/downloads/) och [git](https://git-scm.com/downloads). Inga andra paket behövs.
+
+```sh
+git clone https://github.com/Fernet-Branca/sexuland.git
+cd sexuland
+```
+
+| System | Starta med |
+|---|---|
+| Windows | dubbelklicka `start.bat` |
+| macOS | dubbelklicka `start.command` |
+| Linux | `./start.sh` |
+
+Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehålla senaste fungerande versionen), startar spelet lokalt och öppnar det i din webbläsare.
+
+- Lokala ändringar skrivs aldrig över. Krockar de med en uppdatering startar du den lokala versionen.
+- Utan nätverk startar spelet som vanligt.
+- Automatisk uppdatering kräver att mappen är en git-klon (inte en nedladdad zip).
+- Flaggor: `--no-update`, `--no-browser`, `--port 9000`.
+
+## Grafik
+
+Egen WebGL2-motor med all pixelkonst genererad i koden (inga bildfiler): dynamiskt dygn med solskuggor, punktljus från lyktor, neon och strålkastare, vatten- och regnreflektioner, glöd, trafik, folk, köer, båtar, fåglar, rök, bränder, fyrverkerier och polishelikopter.
+
+Kräver en webbläsare med WebGL2 (alla moderna). Går det trögt, välj **Grafik: låg** nere till höger. Där väljer du också dygn och väder.
+
+## Staden lever
+
+- **Larm:** bränder, explosioner, trafikolyckor, överdoser, rån, gängskjutningar, upplopp, rymningar, haverier, inspektörer och celebra gäster. Skicka brandbil, ambulans, polis eller egna torpeder, eller köp dig fri.
+- **Kupper:** värva en liga, välj mål, metod och utrustning, och fatta besluten medan stöten pågår.
+- **Din boss:** går omkring i staden, bor någonstans, behöver mat, sömn, nöje och sällskap, pratar och flörtar med folk och kan utsättas för attentat.
+- **Invånarna:** har fler behov, känslor, partners, minnen och en egen åsikt om dig.
+- **Uppgraderingar:** bostäder och verksamheter kan byggas ut till nivå 3.
+
+## Ljud och musik
+
+All musik och alla ljud genereras i webbläsaren med WebAudio. Fyra musikstilar följer stämningen (meny, dag, natt och hög hetta), och stadsljuden följer det du ser: trafik, folk, regn, hav, helikopter och bränder. Volymer ställs in under **Ljud och musik** i menyn, och **M** stänger av ljudet.
+
+## Spara och ladda
+
+Via menyn (Esc), eller F5 för snabbspara och F9 för snabbladda. Autosparning sker var 60:e speldag och när menyn öppnas. Sparningar kan exporteras och importeras som filer. De ligger utanför spelmappen och påverkas inte av uppdateringar:
+
+- Windows: `%APPDATA%\Sexuland\saves`
+- macOS: `~/Library/Application Support/Sexuland/saves`
+- Linux: `~/.local/share/sexuland/saves`
+
+## Spelet
+
+- **Bygg** över 90 byggnader: bostäder, handel, industri, samhällsservice, nöjen, vuxenunderhållning, undre världen, maktbyggen och dekor.
+- **Invånare** med namn, personlighet, behov, jobb, åsikter och ibland beroenden. Klicka på dem.
+- **Ekonomi** med hyror, skatt, försäljning, råvarukedjor, export, lån, turism och svarta pengar som måste tvättas.
+- **Droger och brott**: odlingar, labb, langare, smuggling, hetta, razzior och federala åtal.
+- **Maffia**: två rivaliserande gäng att muta, alliera eller krossa, och kupper att planera.
+- **Politik**: fem samhällsgrupper, tretton lagar, val varje år med vallöften, röstköp och valfusk.
+- **Händelser** med val och följder som kan komma tillbaka långt senare.
+- **Kampanj** i sex kapitel fram till Syndatornet, eller fri lek. Tre svårighetsgrader.
+
+Vuxennöjena visas med neonskyltar och humor, utan explicita bilder. Alla figurer är vuxna och påhittade.
+
+## Utveckling
+
+```sh
+npm test   # kräver Node 20+, bara för testerna
+```
+
+- `game/js/data/` – byggnader, lagar, händelser (lätt att utöka)
+- `game/js/sim/` – simuleringen, utan webbläsarberoenden
+- `game/js/gfx/` – pixelkonst, shaders och scen
+- `game/js/ui/` – dialoger och sparning
+- `launcher.py` – uppdatering och lokal server
+
+## Licens
+
+© 2026 Fernet-Branca. Alla rättigheter förbehållna. Se [LICENSE](LICENSE).
