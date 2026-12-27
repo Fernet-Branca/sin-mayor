@@ -78,7 +78,7 @@ npm test   # kräver Node 20+, bara för testerna
 ## Politik
 
 - Lagar röstas igenom av stadsfullmäktige: sex ledamöter och du. Ledamöterna kan bjudas på middag, mutas eller hotas.
-- Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen. Du röstar om borgmästarens förslag och kan fälla dem för att gynna dig själv.
+- Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen. Du röstar om borgmästarens förslag och kan fälla dem för att gynna dig själv, eller köpa stöd av gängen och ta makten med våld.
 - Vallöften ska hållas över tid, inte bara på en viss dag.
 
 ## Licens

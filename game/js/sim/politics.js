@@ -209,6 +209,7 @@ function loseOffice(s) {
   for (const id of ['brothel', 'casino', 'weed', 'martial']) s.policies[id] = false;
   s.policies.curfew = true;
   s.motion = null;
+  s.coup = null;
   s.promises = [];
   addNews(s, `🪧 ${RIVAL} tar över. Skatten blir 14 %, licenserna dras in och utegångsförbud införs.`);
 }
@@ -243,6 +244,61 @@ export function rivalMove(s, action, law) {
   s.policies[law] = !s.policies[law];
   addNews(s, `🤫 ${RIVAL} ändrar sig plötsligt om "${POLICIES[law].name}".`);
   return 'Borgmästaren har tänkt om.';
+}
+
+// ---------- Statskupp ----------
+const BACKING_DAYS = 60, COUP_WAIT = 180;
+export const backingCost = (s, g) => Math.round((3000 + g.strength * 100) * (g.allied ? 0.5 : 1));
+export const backs = (s, g) => !g.dead && (s.coup?.backers?.[g.id] || 0) > s.day;
+
+export function buyBacking(s, gangId) {
+  const g = s.gangs.find((q) => q.id === gangId);
+  if (!s.opposition || !g || g.dead) return 'Det går inte just nu.';
+  if (backs(s, g)) return 'De är redan med på det.';
+  if (g.relation < -20) return 'De vill inte ens prata med dig (relation -20 krävs).';
+  const cost = backingCost(s, g);
+  if (s.dirty < cost) return `Kräver $${cost} svart.`;
+  s.dirty -= cost;
+  s.coup = { ...s.coup, backers: { ...s.coup?.backers, [g.id]: s.day + BACKING_DAYS } };
+  return `Gänget ställer upp i ${BACKING_DAYS} dagar.`;
+}
+
+// Din styrka mot stadens försvar
+export function coupOdds(s) {
+  const gangs = s.gangs.filter((g) => backs(s, g)).reduce((sum, g) => sum + g.strength, 0);
+  const power = Math.round((s.stats?.thugs || 0) + gangs + s.crew.length * 4);
+  const police = s.buildings.filter((b) => BUILDINGS[b.type].cover?.police).length;
+  const defence = 35 + police * 6;
+  return { power, defence, chance: clamp(Math.round(45 + (power - defence) * 1.1), 5, 90) / 100 };
+}
+
+export function coup(s) {
+  if (!s.opposition) return 'Du styr redan staden.';
+  if ((s.coup?.wait || 0) > s.day) return `Folk är på sin vakt i ${s.coup.wait - s.day} dagar till.`;
+  if ((s.stats?.thugs || 0) < 10) return 'Du behöver minst 10 egna torpeder.';
+  const { chance } = coupOdds(s);
+  const backers = s.gangs.filter((g) => backs(s, g));
+  if (rand(s) < chance) {
+    regainOffice(s);
+    s.heat = clamp(s.heat + 35);
+    s.approvalMod -= 20;
+    for (const [f, v] of [['moral', -15], ['workers', -8], ['business', -10]]) s.moodMod[f] = (s.moodMod[f] || 0) + v;
+    for (const g of backers) g.relation = clamp(g.relation + 15, -100, 100);
+    s.coup = null;
+    s.election = { day: s.day + 360, campaign: 0, rigged: false, result: s.election.result };
+    newCouncil(s);
+    for (const m of s.council) m.relation -= 20;
+    addNews(s, '💥 Kuppen lyckades! Du har tagit stadshuset med våld.');
+    return 'Staden är din igen.';
+  }
+  s.coup = { wait: s.day + COUP_WAIT, backers: {} };
+  s.heat = clamp(s.heat + 40);
+  s.approvalMod -= 15;
+  s.dirty = Math.round(s.dirty * 0.5);
+  for (const g of backers) { g.strength = Math.max(5, g.strength - 15); g.relation = clamp(g.relation - 25, -100, 100); }
+  for (const b of s.buildings) if (BUILDINGS[b.type].illegal) b.closed = Math.max(b.closed, 60);
+  addNews(s, '🚨 Kuppen slogs ner. Polisen stormar dina lokaler.');
+  return 'Kuppen misslyckades.';
 }
 
 // ---------- Vallöften ----------

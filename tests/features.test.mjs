@@ -248,3 +248,18 @@ test('i opposition röstar du om borgmästarens förslag', () => {
   P.politicsDay(s);
   assert.equal(s.motion, null);
 });
+
+test('statskupp kräver torpeder och får följder', () => {
+  const s = city();
+  day(s);
+  s.opposition = { since: s.day, tax: 10, ready: {} };
+  assert.match(P.coup(s), /torpeder/);
+  s.stats.thugs = 500;
+  s.dirty = 100000;
+  assert.match(P.buyBacking(s, 'vipers'), /ställer upp/);
+  const heat = s.heat;
+  let result = P.coup(s);
+  for (let i = 0; i < 20 && result === 'Kuppen misslyckades.'; i++) { s.day += 200; s.stats.thugs = 500; result = P.coup(s); }
+  assert.equal(s.opposition, null);
+  assert.ok(s.heat > heat);
+});

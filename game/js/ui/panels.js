@@ -1,7 +1,7 @@
 // Dialoger: ekonomi, politik, undre världen, folk, mål, spara/ladda, hjälp.
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
-import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion } from '../sim/politics.js';
+import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
 import { isIllegal } from '../sim/sim.js';
 import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
@@ -74,6 +74,13 @@ export const PANELS = {
           ${Object.entries(RIVAL_MOVES).map(([k, m]) => `<div class="policy"><button data-act="${k}" class="${m.dirty ? 'dirty' : ''}" ${(s.opposition.ready[k] || 0) > s.day ? 'disabled' : ''}>▶</button>
             <div><b>${m.name}</b><small>${m.desc} (${money(m.cash || m.dirty)}${m.dirty ? ' svart' : ''})</small></div></div>`).join('')}
           <label>Lag att ändra med muta<select data-field="law">${Object.entries(POLICIES).filter(([, p]) => !p.secret).map(([k, p]) => `<option value="${k}">${p.name} (${s.policies[k] ? 'på' : 'av'})</option>`).join('')}</select></label>` : ''}
+        ${s.opposition ? (() => {
+    const o = coupOdds(s);
+    return `<h3>🔫 Statskupp</h3><p class="dim">Ta makten med våld. Lyckas det blir hettan hög och folk rädda. Misslyckas det förlorar du hälften av de svarta pengarna och polisen stänger dina olagliga lokaler.</p>
+          ${s.gangs.filter((g) => !g.dead).map((g) => `<button data-act="back" data-id="${g.id}" class="dirty" ${backs(s, g) ? 'disabled' : ''}>${backs(s, g) ? '✔' : 'Köp stöd av'} ${GANGS.find((q) => q.id === g.id).name} ${backs(s, g) ? '' : money(backingCost(s, g))}</button>`).join(' ')}
+          <p>Din styrka <b>${o.power}</b> mot stadens försvar <b>${o.defence}</b> · ${Math.round(o.chance * 100)} % att lyckas</p>
+          <button data-act="coup" ${(s.coup?.wait || 0) > s.day ? 'disabled' : ''}>Störta borgmästaren</button>`;
+  })() : ''}
         <h3>Valkampanj</h3>${open ? `
           <label>Vallöfte: <select data-field="promise">${Object.entries(PROMISES).map(([k, p]) => `<option value="${k}">${p.text}</option>`).join('')}</select></label>
           <button data-act="speech" ${e.done?.speech ? 'disabled' : ''}>Håll tal och lova</button>
@@ -92,6 +99,8 @@ export const PANELS = {
     },
     act(s, a, id, fields) {
       if (a === 'policy') return propose(s, id);
+      if (a === 'back') return buyBacking(s, id);
+      if (a === 'coup') return coup(s);
       if (a === 'yes' || a === 'no') return voteMotion(s, a === 'yes' ? 1 : -1);
       if (LOBBY[a]) return lobby(s, Number(id), a);
       if (RIVAL_MOVES[a]) return rivalMove(s, a, fields.law);
