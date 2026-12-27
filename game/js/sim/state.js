@@ -50,7 +50,7 @@ export function newGame({ difficulty = 'normal', mode = 'campaign', seed = Date.
     crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null,
     buildings: [], nextId: 1, citizens: [],
     res: { food: 40, goods: 20, booze: 25, weed: 0, pills: 0, dust: 0 },
-    policies: {}, heat: 0, approvalMod: 0, moodMod: {},
+    policies: {}, council: [], blocked: {}, opposition: null, heat: 0, approvalMod: 0, moodMod: {},
     gangs: GANGS.map((g) => ({ id: g.id, strength: 25, relation: 0, dead: false, allied: false })),
     scheduled: [], event: null, seenEvents: {}, nextEventDay: 45,
     news: [], history: [], promises: [], opsReady: {}, tourismMods: [],
@@ -98,7 +98,8 @@ export function buildCost(s, type) {
   const def = BUILDINGS[type];
   if (type === 'road') return def.cost;
   const firms = s.buildings.filter((b) => b.type === 'construction').length;
-  return Math.round(def.cost * (1 - Math.min(0.24, firms * 0.06)));
+  // i opposition vill stadshuset ha extra betalt för varje bygglov
+  return Math.round(def.cost * (1 - Math.min(0.24, firms * 0.06)) * (s.opposition ? 1.25 : 1));
 }
 
 // Returnerar null om det går att bygga, annars en förklaring.
@@ -212,7 +213,7 @@ function migrate(s) {
     }
     Object.assign(s, { size: SIZE, terrain, roads });
   }
-  const defaults = { incidents: [], returning: [], nextIncident: s.day + 30, auto: false, crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null };
+  const defaults = { incidents: [], returning: [], nextIncident: s.day + 30, auto: false, crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null, council: [], blocked: {}, opposition: null };
   for (const [k, v] of Object.entries(defaults)) if (s[k] === undefined) s[k] = v;
 }
 

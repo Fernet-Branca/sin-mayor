@@ -240,12 +240,12 @@ export function day(s) {
     if (!c.job) continue;
     employed++;
     const wage = c.edu >= 50 ? 100 : 65;
-    money.tax += (wage * s.taxRate) / 100 / 30 * 2;
+    if (!s.opposition) money.tax += (wage * s.taxRate) / 100 / 30 * 2; // skatten går till den som styr
     c.money = Math.min(5000, c.money + wage / 30);
   }
   for (const [id, pol] of Object.entries(POLICIES)) {
     if (!s.policies[id]) continue;
-    money.policy += (pol.cost + (pol.perCap || 0) * pop) / 30;
+    if (!s.opposition) money.policy += (pol.cost + (pol.perCap || 0) * pop) / 30;
     if (pol.dirtyCost) {
       const c = pol.dirtyCost / 30;
       if (s.dirty >= c) s.dirty -= c;

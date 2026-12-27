@@ -1,7 +1,7 @@
 // Dialoger: ekonomi, politik, undre världen, folk, mål, spara/ladda, hjälp.
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
-import { voteShare, campaign, PROMISES } from '../sim/politics.js';
+import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES } from '../sim/politics.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
 import { isIllegal } from '../sim/sim.js';
 import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
@@ -34,7 +34,8 @@ export const PANELS = {
         <tr class="sum"><td>Resultat</td><td class="${st.profit < 0 ? 'neg' : 'pos'}">${money(st.profit)}</td></tr></table>
         <h3>Svarta pengar</h3><p>In: ${money(st.dirtyIn)}/mån · Tvättkapacitet: ${money(st.launderCap)}/mån</p></section>
       <section><h3>Reglage</h3>
-        <label>Skatt: <b>${s.taxRate} %</b><input type="range" min="0" max="30" value="${s.taxRate}" data-input="tax"></label>
+        <label>Skatt: <b>${s.taxRate} %</b><input type="range" min="0" max="30" value="${s.taxRate}" data-input="tax" ${s.opposition ? 'disabled' : ''}></label>
+        ${s.opposition ? '<p class="neg">Borgmästaren bestämmer skatten och får in den. Dina byggen kostar 25 % extra.</p>' : ''}
         <label>Hyresnivå: <b>${s.rentLevel} %</b><input type="range" min="50" max="180" step="5" value="${s.rentLevel}" data-input="rent"></label>
         <h3>Lån</h3><p>Skuld: ${money(s.loan)} (1,2 % ränta per månad)</p>
         <button data-act="loan">Låna $5 000</button> <button data-act="repay" ${s.loan && s.cash >= 5000 ? '' : 'disabled'}>Amortera $5 000</button></section></div>
@@ -46,7 +47,7 @@ export const PANELS = {
       if (a === 'repay' && s.loan >= 5000 && s.cash >= 5000) { s.loan -= 5000; s.cash -= 5000; }
       return null;
     },
-    input(s, key, v) { if (key === 'tax') s.taxRate = v; if (key === 'rent') s.rentLevel = v; },
+    input(s, key, v) { if (key === 'tax' && !s.opposition) s.taxRate = v; if (key === 'rent') s.rentLevel = v; },
   },
   politics: {
     title: '🗳️ Politik',
@@ -56,11 +57,16 @@ export const PANELS = {
       const e = s.election;
       const hall = s.buildings.some((b) => b.type === 'cityhall');
       const mood = s.stats?.mood || {};
+      if (hall && !s.council.length) newCouncil(s);
       const open = left <= 90;
       const res = e.result ? `<p>Förra valet: ${e.result.share} % – ${e.result.won ? 'vinst' : 'förlust'}. ${esc(e.result.note)}</p>` : '';
       return `<div class="cols"><section><h3>Opinion</h3><p class="big">${Math.round(share)} % stöder dig</p>${bar(share, share >= 50 ? '#9dff6b' : '#ff5964')}
         <p>Val om <b>${left}</b> dagar. Du behöver 50 %.</p>${res}
         ${Object.entries(FACTIONS).map(([k, f]) => `<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
+        ${s.opposition ? `<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
+          ${Object.entries(RIVAL_MOVES).map(([k, m]) => `<div class="policy"><button data-act="${k}" class="${m.dirty ? 'dirty' : ''}" ${(s.opposition.ready[k] || 0) > s.day ? 'disabled' : ''}>▶</button>
+            <div><b>${m.name}</b><small>${m.desc} (${money(m.cash || m.dirty)}${m.dirty ? ' svart' : ''})</small></div></div>`).join('')}
+          <label>Lag att ändra med muta<select data-field="law">${Object.entries(POLICIES).filter(([, p]) => !p.secret).map(([k, p]) => `<option value="${k}">${p.name} (${s.policies[k] ? 'på' : 'av'})</option>`).join('')}</select></label>` : ''}
         <h3>Valkampanj</h3>${open ? `
           <label>Vallöfte: <select data-field="promise">${Object.entries(PROMISES).map(([k, p]) => `<option value="${k}">${p.text}</option>`).join('')}</select></label>
           <button data-act="speech" ${e.done?.speech ? 'disabled' : ''}>Håll tal och lova</button>
@@ -68,13 +74,19 @@ export const PANELS = {
           <button data-act="buy" class="dirty" ${e.done?.buy ? 'disabled' : ''}>Köp röster (${money(1000 + s.citizens.length * 15)} svart)</button>
           <button data-act="rig" class="dirty" ${e.rigged ? 'disabled' : ''}>Rigga valet (${money(3000 + s.citizens.length * 20)} svart)</button>`
           : '<p class="dim">Öppnar 90 dagar före valet.</p>'}
-        ${s.promises.length ? `<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${PROMISES[p.id].text} – ${p.due - s.day} dagar kvar</li>`).join('')}</ul>` : ''}
-      </section><section><h3>Lagar</h3>${hall ? '' : '<p class="neg">Bygg ett Stadshus för att stifta lagar.</p>'}
-        ${Object.entries(POLICIES).map(([k, p]) => `<div class="policy ${s.policies[k] ? 'on' : ''}"><button data-act="policy" data-id="${k}" ${hall || p.secret ? '' : 'disabled'}>${s.policies[k] ? 'PÅ' : 'AV'}</button>
-          <div><b>${p.name}</b><small>${p.desc} ${p.dirtyCost ? `(${money(p.dirtyCost)} svart/mån)` : p.cost || p.perCap ? `(${money(p.cost + (p.perCap || 0) * s.citizens.length)}/mån)` : ''}</small></div></div>`).join('')}</section></div>`;
+        ${s.promises.length ? `<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${PROMISES[p.id].text} – ${s.opposition ? 'börjar räknas om du vinner' : `${p.due - s.day} dagar kvar, ${promiseShare(p) === null ? 'mätningen har inte börjat' : `hållet ${Math.round(promiseShare(p) * 100)} % av tiden`}`}</li>`).join('')}</ul><p class="dim">Ett löfte ska hållas minst 75 % av tiden efter 60 dagars frist.</p>` : ''}
+        ${hall && !s.opposition ? `<h3>Stadsfullmäktige</h3>${s.council.map((m) => `<div class="card"><b>${FACTIONS[m.faction].icon} ${esc(m.name)}</b>
+          <small>${FACTIONS[m.faction].name} · relation ${m.relation > 0 ? '+' : ''}${m.relation}${m.bought > s.day ? ` · i din ficka ${m.bought - s.day} dagar` : ''}</small>
+          ${Object.entries(LOBBY).map(([k, a]) => `<button data-act="${k}" data-id="${m.id}" title="${a.desc}" class="${k === 'dinner' ? '' : 'dirty'}">${a.name}${a.cash ? ` ${money(a.cash)}` : a.dirty ? ` ${money(a.dirty)}` : ''}</button>`).join(' ')}</div>`).join('')}` : ''}
+      </section><section><h3>Lagar</h3>${s.opposition ? '<p class="neg">Borgmästaren bestämmer lagarna.</p>' : hall ? '<p class="dim">Klicka för att lägga fram förslaget. Det krävs 4 av 7 röster.</p>' : '<p class="neg">Bygg ett Stadshus för att stifta lagar.</p>'}
+        ${Object.entries(POLICIES).map(([k, p]) => `<div class="policy ${s.policies[k] ? 'on' : ''}"><button data-act="policy" data-id="${k}" ${p.secret || (hall && !s.opposition) ? '' : 'disabled'}>${s.policies[k] ? 'PÅ' : 'AV'}</button>
+          <div><b>${p.name}</b><small>${p.desc} ${p.dirtyCost ? `(${money(p.dirtyCost)} svart/mån)` : p.cost || p.perCap ? `(${money(p.cost + (p.perCap || 0) * s.citizens.length)}/mån)` : ''}</small>
+          ${hall && !s.opposition && !p.secret ? `<small title="${s.council.map((m) => `${esc(m.name)}: ${memberVote(s, m, k, !s.policies[k]) ? 'ja' : 'nej'}`).join(', ')}">Att ${s.policies[k] ? 'avskaffa' : 'införa'}: ${tally(s, k)} ja, ${s.council.length - tally(s, k)} nej</small>` : ''}</div></div>`).join('')}</section></div>`;
     },
     act(s, a, id, fields) {
-      if (a === 'policy') { s.policies[id] = !s.policies[id]; return null; }
+      if (a === 'policy') return propose(s, id);
+      if (LOBBY[a]) return lobby(s, Number(id), a);
+      if (RIVAL_MOVES[a]) return rivalMove(s, a, fields.law);
       return campaign(s, a, fields.promise);
     },
   },
@@ -201,7 +213,8 @@ export const PANELS = {
       <li>Alla byggnader behöver väg, ström och vatten.</li><li>Bostäder lockar folk. Folk vill ha jobb, mat, nöje, vård och trygghet.</li>
       <li>Olagliga verksamheter ger <b>svarta pengar</b>. Tvätta dem i biltvätt, casino, bank eller strippklubb.</li>
       <li>Droger produceras, säljs via langare och smugglas. De ger pengar, missbruk, brott och hetta.</li>
-      <li>Vinn valet varje år. Grupperna vill olika saker.</li>
+      <li>Vinn valet varje år. Grupperna vill olika saker. Förlorar du hamnar du i opposition tills du vinner igen.</li>
+      <li>Lagar röstas igenom av stadsfullmäktige. Vallöften ska hållas över tid.</li>
       <li>Larm (bränder, rån, olyckor) löses med brandstation, polis och vård, eller med pengar.</li>
       <li>Värva en liga och planera kupper. Sköt om din boss och se upp för attentat.</li></ul></section></div>`,
   },

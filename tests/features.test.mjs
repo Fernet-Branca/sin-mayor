@@ -175,3 +175,57 @@ test('helikopterplattan dämpar hettan', () => {
   };
   assert.ok(heatAfter(true) < heatAfter(false));
 });
+
+const P = await import('../game/js/sim/politics.js');
+
+test('fullmäktige röstar om lagar och kan köpas', () => {
+  const s = city();
+  day(s);
+  assert.match(P.propose(s, 'casino'), /Stadshus/);
+  put(s, 'cityhall');
+  P.newCouncil(s);
+  assert.equal(s.council.length, P.SEATS);
+  for (const m of s.council) m.relation = -100;
+  assert.match(P.propose(s, 'casino'), /^Nej/);
+  assert.ok(!s.policies.casino);
+  assert.match(P.propose(s, 'casino'), /inte upp/);
+  s.day += 31;
+  for (const m of s.council) m.bought = s.day + 10;
+  assert.match(P.propose(s, 'casino'), /^Ja/);
+  assert.ok(s.policies.casino);
+});
+
+test('förlorat val ger opposition, vunnet val ger makten tillbaka', () => {
+  const s = city();
+  for (let i = 0; i < 40; i++) s.citizens.push(S.makeCitizen(s));
+  day(s);
+  s.taxRate = 9;
+  s.policies.casino = true;
+  s.approvalMod = -500;
+  s.election.day = s.day;
+  P.politicsDay(s);
+  assert.ok(s.opposition && !s.gameOver);
+  assert.equal(s.policies.casino, false);
+  assert.match(P.propose(s, 'casino'), /opposition/);
+  s.dirty = 10000;
+  assert.ok(P.rivalMove(s, 'pressure', 'casino'));
+  s.approvalMod = 500;
+  s.election.day = s.day;
+  P.politicsDay(s);
+  assert.equal(s.opposition, null);
+  assert.equal(s.taxRate, 9);
+});
+
+test('ett löfte måste hållas över tid', () => {
+  const run = (taxOn) => {
+    const s = city();
+    day(s);
+    s.election.day = 10000;
+    s.promises = [{ id: 'tax', start: s.day, due: s.day + 300, held: 0, checked: 0 }];
+    for (let i = 0; i < 300; i++) { s.day++; s.taxRate = taxOn(i) ? 9 : 20; P.politicsDay(s); }
+    assert.equal(s.promises.length, 0);
+    return s.news.map((n) => n.text).join(' ');
+  };
+  assert.match(run(() => true), /infriat/);
+  assert.match(run((i) => i > 290), /svek/);
+});

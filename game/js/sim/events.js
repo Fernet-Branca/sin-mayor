@@ -49,7 +49,7 @@ function api(s) {
     relation: (id, v) => { const g = s.gangs.find((q) => q.id === id); g.relation = clamp(g.relation + v, -100, 100); },
     dirtyGain: (v) => { s.dirty += v; s.totals.dirtyEarned += v; },
     cashGain: (v) => { s.cash += v; },
-    setTax: (v) => { s.taxRate = v; },
+    setTax: (v) => { if (!s.opposition) s.taxRate = v; },
     tourismBoost: (factor, days) => s.tourismMods.push({ factor, until: s.day + days }),
     sick: (share) => { for (const c of s.citizens) if (rand(s) < share) c.health = Math.max(5, c.health - 45); },
     closeCategory: (cat, days) => close(s.buildings.filter((b) => BUILDINGS[b.type].cat === cat), days),

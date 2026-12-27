@@ -35,7 +35,7 @@ let acc = 0, last = performance.now();
 const SECONDS_PER_DAY = 1.2;
 
 // Nyheter börjar med en symbol som avgör vilket ljud som hörs.
-const NEWS_SOUNDS = [['🔥', 'alarm'], ['🚔', 'siren'], ['🚨', 'alarm'], ['💥', 'crash'], ['🔫', 'gunshot'], ['💀', 'gunshot'], ['💰', 'cash'], ['🤝', 'cash'], ['✅', 'goal'], ['❌', 'lose'], ['❗', 'alarm'], ['✨', 'goal'], ['🧯', 'goal']];
+const NEWS_SOUNDS = [['🔥', 'alarm'], ['🚔', 'siren'], ['🚨', 'alarm'], ['💥', 'crash'], ['🔫', 'gunshot'], ['💀', 'gunshot'], ['💰', 'cash'], ['🤝', 'cash'], ['✅', 'goal'], ['❌', 'lose'], ['❗', 'alarm'], ['✨', 'goal'], ['🧯', 'goal'], ['🏛️', 'event'], ['🪧', 'lose']];
 
 const markSeen = () => { seen = { news: game.news[0] || null, event: game.event, chapter: game.chapter, election: game.election.result?.day ?? null, over: !!game.gameOver }; };
 
@@ -50,7 +50,10 @@ function listen() {
   if (game.event && game.event !== seen.event) audio.play('event');
   if (game.chapter > seen.chapter) audio.play('goal');
   const vote = game.election.result;
-  if (vote && vote.day !== seen.election) audio.play(vote.won ? 'win' : 'lose');
+  if (vote && vote.day !== seen.election) {
+    audio.play(vote.won ? 'win' : 'lose');
+    if (!vote.won) openPanel('politics'); // visa direkt vad förlusten innebär
+  }
   if (game.gameOver && !seen.over) audio.play('lose');
   markSeen();
 }
@@ -125,7 +128,7 @@ function hud() {
   $('#pop').innerHTML = `<b>👥 ${s.citizens.length}</b><small>${st ? `🧳 ${Math.round(st.tourists)} turister` : 'invånare'}</small>`;
   $('#happy').innerHTML = `<b>${st && s.citizens.length ? mood({ happy: st.happiness }) + ' ' + Math.round(st.happiness) : '–'}</b><small>lycka</small>`;
   $('#heat').innerHTML = `<b>${'★'.repeat(stars(s))}<i>${'★'.repeat(5 - stars(s))}</i></b><small>hetta</small>`;
-  $('#date').innerHTML = `<b>${S.dateText(s.day)}</b><small>val om ${left} d</small>`;
+  $('#date').innerHTML = `<b>${S.dateText(s.day)}</b><small>${s.opposition ? '🪧 opposition · ' : ''}val om ${left} d</small>`;
   const warn = [];
   if (st) {
     if (st.powerUse > st.powerSupply) warn.push('⚡ Strömbrist');

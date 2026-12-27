@@ -91,7 +91,7 @@ export const EVENTS = {
   investor: {
     title: '💼 En investerare',
     text: 'Herr Lindqvist erbjuder kapital mot att du sänker skatten.',
-    when: (s) => s.taxRate > 8,
+    when: (s) => !s.opposition && s.taxRate > 8,
     choices: [
       { label: 'Ta pengarna, sänk skatten till 8 %', run: (a) => { a.setTax(8); a.cashGain(9000); a.mood('business', 10); } },
       { label: 'Nej tack', run: () => {} },

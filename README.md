@@ -75,6 +75,12 @@ npm test   # kräver Node 20+, bara för testerna
 - `game/js/ui/` – dialoger och sparning
 - `launcher.py` – uppdatering och lokal server
 
+## Politik
+
+- Lagar röstas igenom av ett stadsfullmäktige med sju ledamöter, som kan bjudas på middag, mutas eller hotas.
+- Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen.
+- Vallöften ska hållas över tid, inte bara på en viss dag.
+
 ## Licens
 
 © 2026 Fernet-Branca. Alla rättigheter förbehållna. Se [LICENSE](LICENSE).
