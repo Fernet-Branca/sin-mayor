@@ -1,5 +1,9 @@
 // Engelsk ordlista. Nyckeln är den svenska texten, {} markerar värden som sätts in.
 export const EN = {
+  "Git saknas. Installera git, eller ladda ner spelet som zip.": "Git is missing. Install git, or download the game as a zip.",
+  "Uppdateringen krockar med lokala ändringar. Startar lokal version.": "The update conflicts with local changes. Starting the local version.",
+  "Uppdateringen tog för lång tid. Startar lokal version.": "The update took too long. Starting the local version.",
+  "Uppdateringen var ofullständig. Startar lokal version.": "The update was incomplete. Starting the local version.",
   "av": "off",
   "{}{}/mån": "{}{}/month",
   "Webbläsaren saknar WebGL2. Uppdatera den eller slå på hårdvaruacceleration.": "Your browser lacks WebGL2. Update it or turn on hardware acceleration.",

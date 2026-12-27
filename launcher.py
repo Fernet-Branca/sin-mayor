@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Sexuland-launcher: uppdaterar spelet från git, startar en lokal server och öppnar webbläsaren.
+"""Sexuland-launcher: uppdaterar spelet, startar en lokal server och öppnar ett spelfönster.
 
-Kräver bara Python 3.8+ (och git för automatisk uppdatering).
+Kräver bara Python 3.8+. En git-klon uppdateras med git, en nedladdad zip direkt från GitHub.
 """
 import argparse
+import hashlib
+import io
 import json
 import os
 import re
@@ -12,7 +14,9 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.request
 import webbrowser
+import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -20,6 +24,8 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parent
 GAME_DIR = ROOT / "game"
 RELEASE_BRANCH = "main"
+REPO = "Fernet-Branca/sexuland"
+STATE_FILE = ".update.json"  # vad zip-uppdateringen senast installerade
 MAX_SAVE = 8 * 1024 * 1024
 SLOT_RE = re.compile(r"^[\w \-.()!]{1,40}$")
 
@@ -32,21 +38,79 @@ def git(repo, *args, timeout=25):
 
 def version(repo=ROOT):
     try:
+        state = Path(repo) / STATE_FILE
+        if state.is_file():
+            return json.loads(state.read_text(encoding="utf-8"))["sha"][:7]
         out = git(repo, "log", "-1", "--format=%h %cs")
         return out.stdout.strip() if out.returncode == 0 else "okänd"
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         return "okänd"
 
 
-def update(repo=ROOT, branch=RELEASE_BRANCH):
+def download(url, accept="*/*"):
+    request = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "sexuland-launcher"})
+    with urllib.request.urlopen(request, timeout=25) as response:
+        return response.read()
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def zip_update(root, branch=RELEASE_BRANCH, fetch=download):
+    """Uppdaterar en nedladdad zip utan git. Filer som spelaren ändrat skrivs aldrig över."""
+    root = Path(root).resolve()
+    try:
+        sha = fetch(f"https://api.github.com/repos/{REPO}/commits/{branch}", "application/vnd.github.sha").decode().strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            return False, "Kunde inte läsa senaste versionen. Startar lokal version."
+        try:
+            state = json.loads((root / STATE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            state = {}
+        if state.get("sha") == sha:
+            return False, "Spelet är uppdaterat."
+        installed = state.get("files", {})
+        if any((root / name).is_file() and digest(root / name) != old for name, old in installed.items()):
+            return False, "Uppdateringen krockar med lokala ändringar. Startar lokal version."
+        with zipfile.ZipFile(io.BytesIO(fetch(f"https://codeload.github.com/{REPO}/zip/{sha}"))) as archive:
+            files = {}
+            for entry in archive.infolist():
+                name = entry.filename.partition("/")[2]  # första mappen är repots namn och version
+                if not name or entry.is_dir():
+                    continue
+                target = (root / name).resolve()
+                if root not in target.parents:
+                    return False, "Uppdateringen innehöll otillåtna sökvägar. Startar lokal version."
+                files[name] = (target, archive.read(entry), entry.external_attr >> 16)
+        if "launcher.py" not in files:
+            return False, "Uppdateringen var ofullständig. Startar lokal version."
+        for target, data, mode in files.values():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(target.name + ".tmp")
+            tmp.write_bytes(data)
+            if mode & 0o111:
+                tmp.chmod(0o755)
+            os.replace(tmp, target)
+        for name in installed:
+            if name not in files and (root / name).is_file():
+                (root / name).unlink()
+        record = {"sha": sha, "files": {name: hashlib.sha256(data).hexdigest() for name, (_, data, _) in files.items()}}
+        (root / STATE_FILE).write_text(json.dumps(record), encoding="utf-8")
+        return True, f"Uppdaterat till senaste versionen ({sha[:7]})."
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return False, "Kunde inte nå git-servern (offline?). Startar lokal version."
+
+
+def update(repo=ROOT, branch=RELEASE_BRANCH, fetch=download):
     """Hämtar senaste versionen från main. Returnerar (uppdaterad, meddelande).
 
     main innehåller alltid senaste fungerande versionen. Lokala ändringar skrivs aldrig över.
     """
-    if not shutil.which("git"):
-        return False, "Git saknas, kunde inte söka uppdateringar."
     if not (Path(repo) / ".git").exists():
-        return False, "Inte en git-klon, ingen automatisk uppdatering."
+        return zip_update(repo, branch, fetch)
+    if not shutil.which("git"):
+        return False, "Git saknas. Installera git, eller ladda ner spelet som zip."
     remote = f"origin/{branch}"
     try:
         refspec = f"+refs/heads/{branch}:refs/remotes/{remote}"  # fungerar även i kloner av en enda gren
@@ -86,6 +150,34 @@ def save_dir():
         path = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sexuland" / "saves"
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def find_app_browser():
+    """En webbläsare som kan visa spelet i ett eget fönster utan adressfält (Chrome, Edge med flera)."""
+    if sys.platform == "win32":
+        roots = [os.environ.get(v) for v in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA")]
+        tails = [r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe",
+                 r"BraveSoftware\Brave-Browser\Application\brave.exe"]
+        paths = [os.path.join(root, tail) for tail in tails for root in roots if root]
+    elif sys.platform == "darwin":
+        names = ["Google Chrome", "Microsoft Edge", "Brave Browser", "Chromium"]
+        paths = [f"{base}/Applications/{n}.app/Contents/MacOS/{n}" for n in names for base in ("", str(Path.home()))]
+    else:
+        names = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"]
+        paths = [shutil.which(n) for n in names]
+    return next((p for p in paths if p and os.path.isfile(p)), None)
+
+
+def open_game(url, tab=False):
+    browser = None if tab else find_app_browser()
+    if browser:
+        try:
+            subprocess.Popen([browser, f"--app={url}", "--window-size=1440,900"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    webbrowser.open(url)
 
 
 def make_server(port, saves, info):
@@ -198,7 +290,8 @@ def make_server(port, saves, info):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Starta Sexuland")
     parser.add_argument("--no-update", action="store_true", help="hoppa över git-uppdatering")
-    parser.add_argument("--no-browser", action="store_true", help="öppna inte webbläsaren")
+    parser.add_argument("--no-browser", action="store_true", help="öppna inget fönster")
+    parser.add_argument("--tab", action="store_true", help="spela i en vanlig webbläsarflik i stället för eget fönster")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args(argv)
 
@@ -224,7 +317,7 @@ def main(argv=None):
     print(f"Sparfiler: {save_dir()}")
     print("Stäng med Ctrl+C eller Avsluta i spelmenyn.")
     if not args.no_browser:
-        threading.Timer(0.3, webbrowser.open, [url]).start()
+        threading.Timer(0.3, open_game, [url, args.tab]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

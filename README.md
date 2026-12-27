@@ -4,11 +4,12 @@ En sexig citybuilder i pixelgrafik: Sims möter SimCity, i ett neonljus där maf
 
 ## Starta
 
-Kräver [Python 3.8+](https://www.python.org/downloads/) och [git](https://git-scm.com/downloads). Inga andra paket behövs.
+Kräver [Python 3.8+](https://www.python.org/downloads/). Inga andra paket behövs.
+
+[Ladda ner spelet som zip](https://github.com/Fernet-Branca/sexuland/archive/refs/heads/main.zip) och packa upp det, eller klona det med git:
 
 ```sh
 git clone https://github.com/Fernet-Branca/sexuland.git
-cd sexuland
 ```
 
 | System | Starta med |
@@ -17,12 +18,12 @@ cd sexuland
 | macOS | dubbelklicka `start.command` |
 | Linux | `./start.sh` |
 
-Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehålla senaste fungerande versionen), startar spelet lokalt och öppnar det i din webbläsare.
+Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehålla senaste fungerande versionen), startar spelet lokalt och öppnar det i ett eget fönster (kräver Chrome, Edge, Brave eller Chromium; annars öppnas din vanliga webbläsare).
 
 - Lokala ändringar skrivs aldrig över. Krockar de med en uppdatering startar du den lokala versionen.
 - Utan nätverk startar spelet som vanligt.
-- Automatisk uppdatering kräver att mappen är en git-klon (inte en nedladdad zip).
-- Flaggor: `--no-update`, `--no-browser`, `--port 9000`.
+- En git-klon uppdateras med git. En nedladdad zip uppdateras direkt från GitHub.
+- Flaggor: `--no-update`, `--no-browser`, `--tab` (vanlig flik), `--port 9000`.
 
 ## Grafik
 

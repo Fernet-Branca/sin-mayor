@@ -1,3 +1,4 @@
+import io
 import json
 import subprocess
 import sys
@@ -6,6 +7,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -60,9 +62,53 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual((player / "a.txt").read_text(), "2\n")
             self.assertEqual(launcher.update(player), (False, "Spelet är uppdaterat."))
 
-    def test_without_git_repo(self):
+    def test_zip_install_updates_without_git(self):
+        def release(sha, files):
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                for name, text in files.items():
+                    archive.writestr(f"sexuland-{sha}/{name}", text)
+            return lambda url, accept="": sha.encode() if "api.github.com" in url else buffer.getvalue()
+
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertFalse(launcher.update(tmp)[0])
+            root = Path(tmp) / "spel"
+            root.mkdir()
+            first = release("a" * 40, {"launcher.py": "1", "game/old.js": "gammal"})
+            self.assertTrue(launcher.update(root, fetch=first)[0])
+            self.assertEqual(launcher.update(root, fetch=first), (False, "Spelet är uppdaterat."))
+            self.assertEqual(launcher.version(root), "aaaaaaa")
+
+            second = release("b" * 40, {"launcher.py": "2"})
+            self.assertTrue(launcher.update(root, fetch=second)[0])
+            self.assertEqual((root / "launcher.py").read_text(), "2")
+            self.assertFalse((root / "game/old.js").exists())
+
+            (root / "launcher.py").write_text("min ändring")
+            updated, message = launcher.update(root, fetch=release("c" * 40, {"launcher.py": "3"}))
+            self.assertFalse(updated)
+            self.assertIn("krockar", message)
+            self.assertEqual((root / "launcher.py").read_text(), "min ändring")
+
+    def test_zip_update_stays_inside_folder_and_survives_offline(self):
+        def evil(url, accept=""):
+            if "api.github.com" in url:
+                return b"d" * 40
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr("x/launcher.py", "1")
+                archive.writestr("x/../../utanfor.txt", "nej")
+            return buffer.getvalue()
+
+        def offline(url, accept=""):
+            raise OSError("ingen nät")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "spel"
+            root.mkdir()
+            self.assertFalse(launcher.update(root, fetch=evil)[0])
+            self.assertFalse((Path(tmp) / "utanfor.txt").exists())
+            self.assertFalse((root / "launcher.py").exists())
+            self.assertFalse(launcher.update(root, fetch=offline)[0])
 
 
 class ServerTest(unittest.TestCase):

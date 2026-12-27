@@ -1,4 +1,6 @@
 __pycache__/
+.update.json
+*.tmp
 *.pyc
 node_modules/
 .DS_Store
