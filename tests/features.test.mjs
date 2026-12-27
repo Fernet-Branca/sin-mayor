@@ -229,3 +229,22 @@ test('ett löfte måste hållas över tid', () => {
   assert.match(run(() => true), /infriat/);
   assert.match(run((i) => i > 290), /svek/);
 });
+
+test('i opposition röstar du om borgmästarens förslag', () => {
+  const s = city();
+  day(s);
+  s.opposition = { since: s.day, tax: 10, ready: {} };
+  s.election.day = 10000;
+  for (let i = 0; i < 6; i++) { s.day++; P.politicsDay(s); }
+  assert.ok(s.motion, 'ett förslag ska ha lagts');
+  assert.equal(s.council.length, 6);
+  s.motion.id = 'food';
+  for (const m of s.council) m.bought = s.day + 5;
+  const before = s.approvalMod;
+  assert.match(P.voteMotion(s, -1), /fälldes 0–7/);
+  assert.ok(s.approvalMod > before && s.moodMod.workers < 0);
+  s.motion = { id: 'tax', until: s.day + 1 };
+  s.day++;
+  P.politicsDay(s);
+  assert.equal(s.motion, null);
+});

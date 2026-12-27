@@ -50,7 +50,7 @@ export function newGame({ difficulty = 'normal', mode = 'campaign', seed = Date.
     crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null,
     buildings: [], nextId: 1, citizens: [],
     res: { food: 40, goods: 20, booze: 25, weed: 0, pills: 0, dust: 0 },
-    policies: {}, council: [], blocked: {}, opposition: null, heat: 0, approvalMod: 0, moodMod: {},
+    policies: {}, council: [], blocked: {}, opposition: null, motion: null, heat: 0, approvalMod: 0, moodMod: {},
     gangs: GANGS.map((g) => ({ id: g.id, strength: 25, relation: 0, dead: false, allied: false })),
     scheduled: [], event: null, seenEvents: {}, nextEventDay: 45,
     news: [], history: [], promises: [], opsReady: {}, tourismMods: [],
@@ -213,8 +213,9 @@ function migrate(s) {
     }
     Object.assign(s, { size: SIZE, terrain, roads });
   }
-  const defaults = { incidents: [], returning: [], nextIncident: s.day + 30, auto: false, crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null, council: [], blocked: {}, opposition: null };
+  const defaults = { incidents: [], returning: [], nextIncident: s.day + 30, auto: false, crew: [], recruits: [], heist: null, heistCooldown: {}, heistResult: null, council: [], blocked: {}, opposition: null, motion: null };
   for (const [k, v] of Object.entries(defaults)) if (s[k] === undefined) s[k] = v;
+  s.council.length = Math.min(s.council.length, 6); // din egen röst är den sjunde
 }
 
 export const serialize = (s) => JSON.stringify(s);

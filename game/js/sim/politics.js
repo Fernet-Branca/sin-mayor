@@ -1,6 +1,7 @@
 // Grupper, opinion, val, stadsfullmäktige, oppositionstid och vallöften.
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
 import { rand, pick, addNews } from './state.js';
+import { BUILDINGS } from '../data/buildings.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -42,7 +43,7 @@ export function voteShare(s) {
   }
   let yes = 0;
   for (const c of s.citizens) {
-    const base = s.opposition ? 37 + (60 - c.happy) * 0.3 : c.happy * 0.6;
+    const base = s.opposition ? 31 + (60 - c.happy) * 0.3 : c.happy * 0.6;
     const score = base + views[c.faction] * 0.4 + s.approvalMod + s.election.campaign + media * 0.6;
     // Mjuk sannolikhet i stället för hård gräns
     yes += 1 / (1 + Math.exp(-(score - rival) / 6));
@@ -51,7 +52,7 @@ export function voteShare(s) {
 }
 
 // ---------- Stadsfullmäktige ----------
-export const SEATS = 7;
+export const SEATS = 6; // plus din egen röst blir det sju
 export const LOBBY = {
   dinner: { name: 'Bjud på middag', cash: 600, desc: 'Bättre relation.' },
   bribe: { name: 'Muta', dirty: 2000, desc: 'Röstar som du vill i 60 dagar. Kan avslöjas.' },
@@ -80,7 +81,8 @@ export function memberVote(s, m, id, on) {
   return (on ? feeling : -feeling) + m.relation / 4 >= 0;
 }
 
-export const tally = (s, id) => s.council.filter((m) => memberVote(s, m, id, !s.policies[id])).length;
+// Ja-röster på ditt eget förslag, din röst inräknad
+export const tally = (s, id) => 1 + s.council.filter((m) => memberVote(s, m, id, !s.policies[id])).length;
 
 // Lägg fram ett förslag om att slå på eller av en lag
 export function propose(s, id) {
@@ -92,9 +94,9 @@ export function propose(s, id) {
   if ((s.blocked[id] || 0) > s.day) return `Fullmäktige tar inte upp frågan igen förrän om ${s.blocked[id] - s.day} dagar.`;
   const on = !s.policies[id];
   const yes = tally(s, id);
-  const result = `${yes}–${s.council.length - yes}`;
+  const result = `${yes}–${s.council.length + 1 - yes}`;
   const what = `${on ? 'Införa' : 'Avskaffa'} "${pol.name}"`;
-  if (yes * 2 <= s.council.length) {
+  if (yes * 2 <= s.council.length + 1) {
     s.blocked[id] = s.day + 30;
     addNews(s, `🏛️ ${what} röstades ner ${result}.`);
     return `Nej i fullmäktige: ${result}.`;
@@ -107,7 +109,7 @@ export function propose(s, id) {
 
 export function lobby(s, memberId, action) {
   const m = s.council.find((q) => q.id === memberId);
-  if (!m || s.opposition) return 'Det går inte just nu.';
+  if (!m) return 'Det går inte just nu.';
   if (action === 'dinner') {
     if (s.day - m.dined < 30) return `${m.name} har redan ätit på din nota den här månaden.`;
     if (s.cash < LOBBY.dinner.cash) return 'Inte råd.';
@@ -145,6 +147,54 @@ export function lobby(s, memberId, action) {
   return null;
 }
 
+// ---------- Borgmästarens förslag, när du sitter i opposition ----------
+// likes: vad grupperna tycker om förslaget. gain: hur ditt stöd påverkas om det går igenom
+// (plus = borgmästaren gör bort sig eller staden får lida, minus = borgmästaren får beröm).
+export const MOTIONS = {
+  tax: { name: 'Höj skatten till 17 %', desc: 'Folk kommer att klaga, mest på borgmästaren.', gain: 4, likes: { workers: -12, business: -14, party: -6 }, run: (s) => { s.taxRate = 17; } },
+  office: { name: 'Lyxrenovera borgmästarkontoret', desc: 'Guldkranar för skattepengar. Skandal i vardande.', gain: 5, likes: { workers: -10, moral: -6, green: -4 } },
+  night: { name: 'Stäng nattklubbarna tidigare', desc: 'Vuxennöjena hålls stängda i 20 dagar.', gain: 1, likes: { moral: 16, party: -18 }, run: (s) => { for (const b of s.buildings) if (BUILDINGS[b.type].cat === 'adult') b.closed = Math.max(b.closed, 20); } },
+  police: { name: 'Fler poliser på gatorna', desc: 'Tryggare gator, men hettan stiger för dig.', gain: -2, likes: { moral: 12, business: 8, party: -8 }, run: (s) => { s.heat = clamp(s.heat + 12); } },
+  food: { name: 'Matstöd till de fattiga', desc: 'Borgmästaren får beröm om det går igenom.', gain: -4, likes: { workers: 14, green: 6, business: -8 } },
+  festival: { name: 'Stadsfest på stadens bekostnad', desc: 'Populärt. Borgmästaren vill synas.', gain: -4, likes: { party: 14, business: 6, moral: -8 } },
+  parks: { name: 'Gröna satsningen', desc: 'Parker och strängare utsläppskrav.', gain: -3, likes: { green: 18, business: -10 } },
+};
+const MOTION_EVERY = 30, MOTION_OPEN = 10, DEFEAT_GAIN = 2;
+
+// Hur ledamöterna röstar beror på förslaget, din relation till dem och vad du själv röstar (dir: 1, -1 eller 0)
+export const motionVote = (s, m, id, dir) => (m.bought > s.day && dir ? dir > 0 : (MOTIONS[id].likes[m.faction] || 0) + (dir * Math.max(0, m.relation)) / 4 >= 0); // bara vänner följer din linje
+
+export function motionTally(s, id, dir) {
+  const members = s.council.filter((m) => motionVote(s, m, id, dir)).length;
+  const yes = members + (dir > 0 ? 1 : 0);
+  const no = s.council.length - members + (dir < 0 ? 1 : 0);
+  return { yes, no, passed: yes > no };
+}
+
+export function voteMotion(s, dir) {
+  const id = s.motion?.id;
+  if (!s.opposition || !id) return 'Det finns inget att rösta om.';
+  const def = MOTIONS[id];
+  const { yes, no, passed } = motionTally(s, id, dir);
+  for (const [f, v] of Object.entries(def.likes)) s.moodMod[f] = (s.moodMod[f] || 0) + dir * v * 0.4; // väljarna minns din röst
+  if (passed) { s.approvalMod += def.gain; def.run?.(s); }
+  else s.approvalMod += DEFEAT_GAIN; // en borgmästare som förlorar ser svag ut
+  s.motion = null;
+  const text = `"${def.name}" ${passed ? 'gick igenom' : 'fälldes'} ${yes}–${no}`;
+  addNews(s, `🏛️ ${text}.`);
+  return `${text}.`;
+}
+
+function motionDay(s) {
+  if (s.motion) { if (s.day >= s.motion.until) voteMotion(s, 0); return; }
+  if ((s.day - s.opposition.since) % MOTION_EVERY !== 5) return;
+  if (!s.council.length) newCouncil(s);
+  const ids = Object.keys(MOTIONS).filter((id) => id !== s.lastMotion);
+  s.lastMotion = pick(s, ids);
+  s.motion = { id: s.lastMotion, until: s.day + MOTION_OPEN };
+  addNews(s, `🏛️ Borgmästaren föreslår: "${MOTIONS[s.lastMotion].name}". Rösta under Politik.`);
+}
+
 // ---------- Opposition ----------
 export const RIVAL = 'Borgmästare Gunilla Strömsten';
 export const RIVAL_MOVES = {
@@ -158,6 +208,7 @@ function loseOffice(s) {
   s.taxRate = 14;
   for (const id of ['brothel', 'casino', 'weed', 'martial']) s.policies[id] = false;
   s.policies.curfew = true;
+  s.motion = null;
   s.promises = [];
   addNews(s, `🪧 ${RIVAL} tar över. Skatten blir 14 %, licenserna dras in och utegångsförbud införs.`);
 }
@@ -165,6 +216,7 @@ function loseOffice(s) {
 function regainOffice(s) {
   s.taxRate = s.opposition.tax;
   s.opposition = null;
+  s.motion = null;
   for (const p of s.promises) Object.assign(p, { start: s.day, due: s.day + 300, held: 0, checked: 0 });
   addNews(s, '🏛️ Du är tillbaka vid makten.');
 }
@@ -265,7 +317,8 @@ export function politicsDay(s) {
   s.approvalMod *= 0.993;
   for (const f in s.moodMod) s.moodMod[f] *= 0.993;
 
-  if (!s.opposition) promiseDay(s); // utan makt kan inga löften hållas
+  if (s.opposition) motionDay(s);
+  else promiseDay(s); // utan makt kan inga löften hållas
 
   if (s.election.day - s.day === 90) addNews(s, '🗳️ Valrörelsen börjar. 90 dagar kvar.');
   if (s.day < s.election.day) return;

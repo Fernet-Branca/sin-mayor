@@ -1,7 +1,7 @@
 // Dialoger: ekonomi, politik, undre världen, folk, mål, spara/ladda, hjälp.
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
-import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES } from '../sim/politics.js';
+import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion } from '../sim/politics.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
 import { isIllegal } from '../sim/sim.js';
 import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
@@ -64,6 +64,13 @@ export const PANELS = {
         <p>Val om <b>${left}</b> dagar. Du behöver 50 %.</p>${res}
         ${Object.entries(FACTIONS).map(([k, f]) => `<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
         ${s.opposition ? `<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
+          ${s.motion ? (() => {
+    const def = MOTIONS[s.motion.id];
+    const show = (dir) => { const t = motionTally(s, s.motion.id, dir); return `${t.passed ? 'går igenom' : 'fälls'} ${t.yes}–${t.no}`; };
+    return `<div class="card"><b>🗳️ ${def.name}</b><small>${def.desc}</small><small>${s.motion.until - s.day} dagar kvar att rösta</small>
+            <button data-act="yes">Rösta ja (${show(1)})</button> <button data-act="no">Rösta nej (${show(-1)})</button>
+            <small>${Object.entries(def.likes).map(([f, v]) => `${FACTIONS[f].icon} ${v > 0 ? 'vill ha' : 'ogillar'} det`).join(' · ')}</small></div>`;
+  })() : '<p class="dim">Borgmästaren lägger ett förslag ungefär en gång i månaden. Fälls det ser borgmästaren svag ut.</p>'}
           ${Object.entries(RIVAL_MOVES).map(([k, m]) => `<div class="policy"><button data-act="${k}" class="${m.dirty ? 'dirty' : ''}" ${(s.opposition.ready[k] || 0) > s.day ? 'disabled' : ''}>▶</button>
             <div><b>${m.name}</b><small>${m.desc} (${money(m.cash || m.dirty)}${m.dirty ? ' svart' : ''})</small></div></div>`).join('')}
           <label>Lag att ändra med muta<select data-field="law">${Object.entries(POLICIES).filter(([, p]) => !p.secret).map(([k, p]) => `<option value="${k}">${p.name} (${s.policies[k] ? 'på' : 'av'})</option>`).join('')}</select></label>` : ''}
@@ -75,16 +82,17 @@ export const PANELS = {
           <button data-act="rig" class="dirty" ${e.rigged ? 'disabled' : ''}>Rigga valet (${money(3000 + s.citizens.length * 20)} svart)</button>`
           : '<p class="dim">Öppnar 90 dagar före valet.</p>'}
         ${s.promises.length ? `<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${PROMISES[p.id].text} – ${s.opposition ? 'börjar räknas om du vinner' : `${p.due - s.day} dagar kvar, ${promiseShare(p) === null ? 'mätningen har inte börjat' : `hållet ${Math.round(promiseShare(p) * 100)} % av tiden`}`}</li>`).join('')}</ul><p class="dim">Ett löfte ska hållas minst 75 % av tiden efter 60 dagars frist.</p>` : ''}
-        ${hall && !s.opposition ? `<h3>Stadsfullmäktige</h3>${s.council.map((m) => `<div class="card"><b>${FACTIONS[m.faction].icon} ${esc(m.name)}</b>
+        ${(hall || s.opposition) && s.council.length ? `<h3>Stadsfullmäktige</h3><p class="dim">Sex ledamöter och du.</p>${s.council.map((m) => `<div class="card"><b>${FACTIONS[m.faction].icon} ${esc(m.name)}</b>
           <small>${FACTIONS[m.faction].name} · relation ${m.relation > 0 ? '+' : ''}${m.relation}${m.bought > s.day ? ` · i din ficka ${m.bought - s.day} dagar` : ''}</small>
           ${Object.entries(LOBBY).map(([k, a]) => `<button data-act="${k}" data-id="${m.id}" title="${a.desc}" class="${k === 'dinner' ? '' : 'dirty'}">${a.name}${a.cash ? ` ${money(a.cash)}` : a.dirty ? ` ${money(a.dirty)}` : ''}</button>`).join(' ')}</div>`).join('')}` : ''}
-      </section><section><h3>Lagar</h3>${s.opposition ? '<p class="neg">Borgmästaren bestämmer lagarna.</p>' : hall ? '<p class="dim">Klicka för att lägga fram förslaget. Det krävs 4 av 7 röster.</p>' : '<p class="neg">Bygg ett Stadshus för att stifta lagar.</p>'}
+      </section><section><h3>Lagar</h3>${s.opposition ? '<p class="neg">Borgmästaren bestämmer lagarna.</p>' : hall ? '<p class="dim">Klicka för att lägga fram förslaget. Det krävs 4 av 7 röster, din egen inräknad.</p>' : '<p class="neg">Bygg ett Stadshus för att stifta lagar.</p>'}
         ${Object.entries(POLICIES).map(([k, p]) => `<div class="policy ${s.policies[k] ? 'on' : ''}"><button data-act="policy" data-id="${k}" ${p.secret || (hall && !s.opposition) ? '' : 'disabled'}>${s.policies[k] ? 'PÅ' : 'AV'}</button>
           <div><b>${p.name}</b><small>${p.desc} ${p.dirtyCost ? `(${money(p.dirtyCost)} svart/mån)` : p.cost || p.perCap ? `(${money(p.cost + (p.perCap || 0) * s.citizens.length)}/mån)` : ''}</small>
-          ${hall && !s.opposition && !p.secret ? `<small title="${s.council.map((m) => `${esc(m.name)}: ${memberVote(s, m, k, !s.policies[k]) ? 'ja' : 'nej'}`).join(', ')}">Att ${s.policies[k] ? 'avskaffa' : 'införa'}: ${tally(s, k)} ja, ${s.council.length - tally(s, k)} nej</small>` : ''}</div></div>`).join('')}</section></div>`;
+          ${hall && !s.opposition && !p.secret ? `<small title="${s.council.map((m) => `${esc(m.name)}: ${memberVote(s, m, k, !s.policies[k]) ? 'ja' : 'nej'}`).join(', ')}">Att ${s.policies[k] ? 'avskaffa' : 'införa'}: ${tally(s, k)} ja, ${s.council.length + 1 - tally(s, k)} nej</small>` : ''}</div></div>`).join('')}</section></div>`;
     },
     act(s, a, id, fields) {
       if (a === 'policy') return propose(s, id);
+      if (a === 'yes' || a === 'no') return voteMotion(s, a === 'yes' ? 1 : -1);
       if (LOBBY[a]) return lobby(s, Number(id), a);
       if (RIVAL_MOVES[a]) return rivalMove(s, a, fields.law);
       return campaign(s, a, fields.promise);

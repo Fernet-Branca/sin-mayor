@@ -130,6 +130,7 @@ function hud() {
   $('#heat').innerHTML = `<b>${'★'.repeat(stars(s))}<i>${'★'.repeat(5 - stars(s))}</i></b><small>hetta</small>`;
   $('#date').innerHTML = `<b>${S.dateText(s.day)}</b><small>${s.opposition ? '🪧 opposition · ' : ''}val om ${left} d</small>`;
   const warn = [];
+  if (s.motion) warn.push('🗳️ Omröstning väntar (Politik)');
   if (st) {
     if (st.powerUse > st.powerSupply) warn.push('⚡ Strömbrist');
     if (st.powerUse > st.water) warn.push('🚰 Vattenbrist');
