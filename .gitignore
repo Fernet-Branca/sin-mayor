@@ -1,5 +1,7 @@
 __pycache__/
 .update.json
+/saves/
+/launcher.log
 *.tmp
 *.pyc
 node_modules/

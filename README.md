@@ -22,7 +22,7 @@ Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehål
 
 - Lokala ändringar skrivs aldrig över. Krockar de med en uppdatering startar du den lokala versionen.
 - Utan nätverk startar spelet som vanligt.
-- Spelet stängs helt när du stänger spelfönstret. På Windows behövs inget terminalfönster; meddelanden hamnar i `%APPDATA%\Sexuland\launcher.log`.
+- Spelet stängs helt när du stänger spelfönstret. På Windows behövs inget terminalfönster; meddelanden hamnar i `launcher.log` i spelmappen.
 - En git-klon uppdateras med git. En nedladdad zip uppdateras direkt från GitHub.
 - Flaggor: `--no-update`, `--no-browser`, `--tab` (vanlig flik), `--port 9000`.
 
@@ -46,11 +46,9 @@ All musik och alla ljud genereras i webbläsaren med WebAudio. Fyra musikstilar 
 
 ## Spara och ladda
 
-Via menyn (Esc), eller F5 för snabbspara och F9 för snabbladda. Autosparning sker var 60:e speldag och när menyn öppnas. Sparningar kan exporteras och importeras som filer. De ligger utanför spelmappen och påverkas inte av uppdateringar:
+Via menyn (Esc) under **Spara spel** och **Ladda spel**, eller F5 för snabbspara och F9 för snabbladda. Autosparning sker var 60:e speldag och när menyn öppnas.
 
-- Windows: `%APPDATA%\Sexuland\saves`
-- macOS: `~/Library/Application Support/Sexuland/saves`
-- Linux: `~/.local/share/sexuland/saves`
+Sparningarna ligger i mappen `saves` i spelets mapp och rörs inte av uppdateringar. Flyttar du spelet eller laddar ner det på nytt, ta med mappen `saves`.
 
 ## Spelet
 

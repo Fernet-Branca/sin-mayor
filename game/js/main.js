@@ -349,8 +349,8 @@ async function showMenu(page = 'main') {
     try { saves = await store.listSaves(); } catch (e) { error = e.message; }
     const rows = saves.map((v) => tr`<div class="save"><button data-menu="${page === 'load' ? 'doload' : 'dosave'}" data-slot="${esc(v.slot)}"><b>${esc(v.slot)}</b><small>${esc(v.meta?.name || '?')} · dag ${Number(v.meta?.day) || 0} · ${Number(v.meta?.pop) || 0} inv. · ${new Date(v.meta?.saved || 0).toLocaleString(locale)}</small></button><button data-menu="delete" data-slot="${esc(v.slot)}" data-page="${page}" title="Ta bort">🗑️</button></div>`).join('');
     html = page === 'save'
-      ? tr`<h2>Spara spel</h2><label>Namn<input id="slot" maxlength="32" value="${esc(game.name)}"></label><button data-menu="dosave">💾 Spara</button>${rows}<button data-menu="export">⬇ Exportera till fil</button><button data-menu="main">Tillbaka</button>`
-      : tr`<h2>Ladda spel</h2>${rows || tr('<p>Inga sparade spel.</p>')}<label class="file">Importera sparfil<input type="file" id="import" accept=".json"></label><button data-menu="main">Tillbaka</button>`;
+      ? tr`<h2>Spara spel</h2><label>Namn<input id="slot" maxlength="32" value="${esc(game.name)}"></label><button data-menu="dosave">💾 Spara</button>${rows}<button data-menu="main">Tillbaka</button>`
+      : tr`<h2>Ladda spel</h2>${rows || tr('<p>Inga sparade spel.</p>')}<button data-menu="main">Tillbaka</button>`;
     if (error) html += `<p class="neg">${esc(error)}</p>`;
   }
   m.innerHTML = `<div class="dialog small menu">${html}</div>`;
@@ -422,12 +422,6 @@ async function menuAction(el) {
   else if (a === 'delete') {
     if (el.dataset.confirm) { await store.deleteSave(el.dataset.slot); showMenu(el.dataset.page); }
     else { el.dataset.confirm = '1'; el.textContent = tr('Säker?'); }
-  } else if (a === 'export') {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([JSON.stringify({ meta: meta(), state: JSON.parse(S.serialize(game)) })], { type: 'application/json' }));
-    link.download = `sexuland-${game.name}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
   } else if (a === 'quit') {
     await save('autosave', true);
     await store.quitLauncher();
@@ -627,7 +621,7 @@ document.addEventListener('input', (e) => {
   const key = e.target.dataset.input;
   if (key) { PANELS[ui.panel].input(game, key, Number(e.target.value)); e.target.previousElementSibling.textContent = `${e.target.value} %`; }
 });
-document.addEventListener('change', async (e) => {
+document.addEventListener('change', (e) => {
   if (e.target.dataset.plan) { ui.plan[e.target.dataset.plan] = e.target.value; renderPanel(); }
   if (e.target.dataset.look !== undefined) game.boss.look = e.target.value;
   if (e.target.id === 'overlay') ui.overlay = e.target.value;
@@ -636,10 +630,6 @@ document.addEventListener('change', async (e) => {
     gfxSettings[e.target.dataset.gfx] = e.target.value;
     localStorage.setItem('sexuland:gfx', JSON.stringify(gfxSettings));
     e.target.blur();
-  }
-  if (e.target.id === 'import' && e.target.files[0]) {
-    try { const d = JSON.parse(await e.target.files[0].text()); adopt(S.deserialize(d.state || d)); toast(tr('Importerat.')); }
-    catch (err) { toast(tr`Kunde inte importera: ${err.message}`); }
   }
 });
 $('#items').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-type]'); if (b) $('#tooltip').innerHTML = describe(BUILDINGS[b.dataset.type]); });

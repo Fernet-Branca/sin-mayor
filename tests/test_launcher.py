@@ -1,5 +1,6 @@
 import io
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import launcher  # noqa: E402
@@ -117,6 +119,21 @@ class UpdateTest(unittest.TestCase):
             self.assertFalse((Path(tmp) / "utanfor.txt").exists())
             self.assertFalse((root / "launcher.py").exists())
             self.assertFalse(launcher.update(root, fetch=offline)[0])
+
+
+class SaveDirTest(unittest.TestCase):
+    def test_saves_live_in_the_game_folder_and_old_ones_follow_once(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ):
+            os.environ.pop("SEXULAND_SAVES", None)
+            root, old = Path(tmp) / "spel", Path(tmp) / "gammal"
+            old.mkdir()
+            (old / "Min stad.json").write_text("{}")
+            path = launcher.save_dir(root, old)
+            self.assertEqual(path, root / "saves")
+            self.assertTrue((path / "Min stad.json").is_file())
+            (path / "Min stad.json").unlink()
+            launcher.save_dir(root, old)
+            self.assertFalse((path / "Min stad.json").exists())  # raderade sparningar kommer inte tillbaka
 
 
 class ServerTest(unittest.TestCase):

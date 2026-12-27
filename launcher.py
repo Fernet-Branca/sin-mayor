@@ -144,17 +144,32 @@ def update(repo=ROOT, branch=RELEASE_BRANCH, fetch=download):
         return False, f"Uppdateringen misslyckades: {err}"
 
 
-def save_dir():
+def user_data_dir():
+    """Där sparfilerna låg tidigare, i användarens egna mappar."""
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA", Path.home())) / "Sexuland" / "saves"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Sexuland" / "saves"
+    return Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sexuland" / "saves"
+
+
+def save_dir(root=ROOT, old=None):
+    """Mappen saves i spelets mapp. Gamla sparningar kopieras dit första gången."""
     custom = os.environ.get("SEXULAND_SAVES")
-    if custom:
-        path = Path(custom)
-    elif sys.platform == "win32":
-        path = Path(os.environ.get("APPDATA", Path.home())) / "Sexuland" / "saves"
-    elif sys.platform == "darwin":
-        path = Path.home() / "Library" / "Application Support" / "Sexuland" / "saves"
-    else:
-        path = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "sexuland" / "saves"
-    path.mkdir(parents=True, exist_ok=True)
+    path = Path(custom) if custom else Path(root) / "saves"
+    old = old or user_data_dir()
+    try:
+        first = not path.exists()
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError:  # spelmappen går inte att skriva i
+        old.mkdir(parents=True, exist_ok=True)
+        return old
+    if first and not custom and old.is_dir():
+        for file in old.glob("*.json"):
+            try:
+                shutil.copy2(file, path / file.name)
+            except OSError:
+                pass
     return path
 
 
