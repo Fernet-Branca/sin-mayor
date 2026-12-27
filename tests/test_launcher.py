@@ -1,9 +1,11 @@
 import io
 import json
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -78,6 +80,12 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(launcher.update(root, fetch=first), (False, "Spelet är uppdaterat."))
             self.assertEqual(launcher.version(root), "aaaaaaa")
 
+            fresh = Path(tmp) / "uppackad"
+            fresh.mkdir()
+            (fresh / "launcher.py").write_text("1")
+            unpacked = release("a" * 40, {"launcher.py": "1"})
+            self.assertEqual(launcher.update(fresh, fetch=unpacked), (False, "Spelet är uppdaterat."))
+
             second = release("b" * 40, {"launcher.py": "2"})
             self.assertTrue(launcher.update(root, fetch=second)[0])
             self.assertEqual((root / "launcher.py").read_text(), "2")
@@ -115,7 +123,8 @@ class ServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.server, self.token = launcher.make_server(0, Path(self.tmp.name), {"update": "ok", "version": "x"})
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def tearDown(self):
@@ -141,6 +150,18 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(json.loads(self.call("/api/saves/Min%20stad")[1])["state"], {"x": 1})
         self.call("/api/saves/Min%20stad", "DELETE")
         self.assertEqual(self.call("/api/saves/Min%20stad")[0], 404)
+
+    def test_stops_when_the_window_closes(self):
+        self.server.ping = 0.1
+        launcher.stop_when_closed(self.server, grace=0.5)
+        sock = socket.create_connection(("127.0.0.1", self.server.server_address[1]))
+        sock.sendall(b"GET /api/alive HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
+        self.assertIn(b"200", sock.recv(100))
+        time.sleep(1)
+        self.assertEqual(self.call("/api/info")[0], 200)  # kvar så länge fönstret är öppet
+        sock.close()
+        self.thread.join(timeout=10)
+        self.assertFalse(self.thread.is_alive(), "servern skulle ha stängt sig själv")
 
     def test_protection(self):
         self.assertEqual(self.call("/api/saves", token=False)[0], 403)

@@ -14,7 +14,7 @@ git clone https://github.com/Fernet-Branca/sexuland.git
 
 | System | Starta med |
 |---|---|
-| Windows | dubbelklicka `start.bat` |
+| Windows | dubbelklicka `Sexuland.pyw` (eller `start.bat`) |
 | macOS | dubbelklicka `start.command` |
 | Linux | `./start.sh` |
 
@@ -22,6 +22,7 @@ Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehål
 
 - Lokala ändringar skrivs aldrig över. Krockar de med en uppdatering startar du den lokala versionen.
 - Utan nätverk startar spelet som vanligt.
+- Spelet stängs helt när du stänger spelfönstret. På Windows behövs inget terminalfönster; meddelanden hamnar i `%APPDATA%\Sexuland\launcher.log`.
 - En git-klon uppdateras med git. En nedladdad zip uppdateras direkt från GitHub.
 - Flaggor: `--no-update`, `--no-browser`, `--tab` (vanlig flik), `--port 9000`.
 

@@ -706,6 +706,8 @@ setTool(null);
 if (window.innerWidth >= 1100 && window.innerHeight >= 700) renderer.zoomBy(1);
 muteButton();
 hud();
+// Launchern stänger sig själv när den här anslutningen försvinner, alltså när fönstret stängs
+store.serverInfo().then((inf) => { if (inf.server) new EventSource('/api/alive'); });
 const carried = sessionStorage.getItem(RESUME);
 if (carried) {
   sessionStorage.removeItem(RESUME);

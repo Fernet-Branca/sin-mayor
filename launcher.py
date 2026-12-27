@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import urllib.request
 import webbrowser
 import zipfile
@@ -33,7 +34,8 @@ SLOT_RE = re.compile(r"^[\w \-.()!]{1,40}$")
 def git(repo, *args, timeout=25):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")  # fråga aldrig efter lösenord
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True,
-                          timeout=timeout, env=env, errors="replace")
+                          timeout=timeout, env=env, errors="replace",
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))  # inga blinkande fönster
 
 
 def version(repo=ROOT):
@@ -85,6 +87,8 @@ def zip_update(root, branch=RELEASE_BRANCH, fetch=download):
                 files[name] = (target, archive.read(entry), entry.external_attr >> 16)
         if "launcher.py" not in files:
             return False, "Uppdateringen var ofullständig. Startar lokal version."
+        # Nyss uppackad zip har redan rätt innehåll: anteckna versionen utan att starta om
+        same = all(target.is_file() and target.read_bytes() == data for target, data, _ in files.values())
         for target, data, mode in files.values():
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(target.name + ".tmp")
@@ -97,6 +101,8 @@ def zip_update(root, branch=RELEASE_BRANCH, fetch=download):
                 (root / name).unlink()
         record = {"sha": sha, "files": {name: hashlib.sha256(data).hexdigest() for name, (_, data, _) in files.items()}}
         (root / STATE_FILE).write_text(json.dumps(record), encoding="utf-8")
+        if same:
+            return False, "Spelet är uppdaterat."
         return True, f"Uppdaterat till senaste versionen ({sha[:7]})."
     except (OSError, ValueError, zipfile.BadZipFile):
         return False, "Kunde inte nå git-servern (offline?). Startar lokal version."
@@ -220,9 +226,31 @@ def make_server(port, saves, info):
                 return None
             return saves / f"{name}.json"
 
+        def alive(self):
+            """Håller en anslutning öppen så länge spelfönstret finns, så att servern vet när det stängs."""
+            server = self.server
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            with server.lock:
+                server.windows += 1
+                server.seen = True
+            try:
+                while True:
+                    self.wfile.write(b": .\n\n")
+                    self.wfile.flush()
+                    time.sleep(server.ping)
+            except OSError:
+                pass
+            finally:
+                with server.lock:
+                    server.windows -= 1
+
         def do_GET(self):
             if not self.local():
                 return self.reply(403, {"error": "förbjudet"})
+            if self.path == "/api/alive":
+                return self.alive()
             if self.path == "/api/info":
                 return self.reply(200, {"server": True, "token": token, **info})
             if not self.path.startswith("/api/"):
@@ -284,7 +312,27 @@ def make_server(port, saves, info):
     except OSError:
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # porten upptagen
     server.daemon_threads = True
+    server.lock = threading.Lock()
+    server.windows, server.seen, server.ping = 0, False, 2.0
     return server, token
+
+
+def stop_when_closed(server, grace=15.0, startup=None):
+    """Stänger servern när spelfönstret varit borta i grace sekunder (omladdning hinner återansluta).
+
+    startup: ge även upp om inget fönster har dykt upp inom så många sekunder.
+    """
+    def watch():
+        started = empty_since = time.monotonic()
+        while True:
+            time.sleep(min(0.5, grace / 3))
+            now = time.monotonic()
+            if server.windows:
+                empty_since = now
+            elif (server.seen and now - empty_since >= grace) or (not server.seen and startup and now - started >= startup):
+                return server.shutdown()
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def main(argv=None):
@@ -307,7 +355,10 @@ def main(argv=None):
             os.environ["SEXULAND_UPDATED"] = message
             command = [sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]]
             if sys.platform == "win32":
-                return subprocess.call(command)
+                try:
+                    return subprocess.call(command)
+                except KeyboardInterrupt:  # Ctrl+C: den omstartade launchern avslutar sig själv
+                    return 0
             os.execv(sys.executable, command)
     print(message)
 
@@ -315,8 +366,10 @@ def main(argv=None):
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Spelet körs på {url}")
     print(f"Sparfiler: {save_dir()}")
-    print("Stäng med Ctrl+C eller Avsluta i spelmenyn.")
+    print("Spelet stängs när du stänger spelfönstret.")
     if not args.no_browser:
+        # utan terminal får processen inte bli kvar osynlig om inget fönster öppnas
+        stop_when_closed(server, startup=120 if HEADLESS else None)
         threading.Timer(0.3, open_game, [url, args.tab]).start()
     try:
         server.serve_forever()
@@ -327,5 +380,19 @@ def main(argv=None):
     return 0
 
 
+HEADLESS = False  # sant när spelet startats utan terminalfönster (pythonw)
+
+
+def run():
+    global HEADLESS
+    if sys.stdout is None or sys.stderr is None:
+        HEADLESS = True
+        sys.stdout = sys.stderr = open(save_dir().parent / "launcher.log", "w", encoding="utf-8", buffering=1)
+    try:
+        return main()
+    except KeyboardInterrupt:
+        return 0
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())
