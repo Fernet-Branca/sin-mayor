@@ -1,4 +1,5 @@
 // Spelloop, inmatning, byggmeny, HUD och startmeny.
+import { tr, locale, lang, setLang, translatePage, launcherText } from './i18n.js';
 import { BUILDINGS, CATEGORIES } from './data/buildings.js';
 import { DIFFICULTIES, CHAPTERS } from './data/content.js';
 import { EVENTS } from './data/events.js';
@@ -24,7 +25,7 @@ let renderer;
 try {
   renderer = createRenderer(view);
 } catch (err) {
-  document.body.innerHTML = `<p style="padding:40px;font:16px monospace;color:#fff">Grafiken kunde inte startas: ${esc(err.message)}</p>`;
+  document.body.innerHTML = tr`<p style="padding:40px;font:16px monospace;color:#fff">Grafiken kunde inte startas: ${esc(err.message)}</p>`;
   throw err;
 }
 const gfxSettings = JSON.parse(localStorage.getItem('sexuland:gfx') || '{}');
@@ -89,25 +90,25 @@ function buildMenu() {
     btn.className = `item${ui.tool === def.id ? ' on' : ''}${locked ? ' locked' : ''}`;
     btn.dataset.type = def.id;
     btn.append(thumb(def.id));
-    btn.insertAdjacentHTML('beforeend', `<b>${def.name}</b><span>${locked ? `🔒 ${def.unlock} inv.` : money(S.buildCost(game, def.id))}</span>`);
+    btn.insertAdjacentHTML('beforeend', `<b>${def.name}</b><span>${locked ? tr`🔒 ${def.unlock} inv.` : money(S.buildCost(game, def.id))}</span>`);
     box.append(btn);
   }
 }
 
 function describe(def) {
-  const out = [def.desc, `Bygg ${money(S.buildCost(game, def.id))} · drift ${money(def.upkeep)}/mån · ${def.size}×${def.size}`];
+  const out = [def.desc, tr`Bygg ${money(S.buildCost(game, def.id))} · drift ${money(def.upkeep)}/mån · ${def.size}×${def.size}`];
   const f = [];
-  if (def.homes) f.push(`${def.homes} bostäder`);
-  if (def.jobs) f.push(`${def.jobs} jobb`);
-  if (def.cap) f.push(`${def.cap} gäster/dag`);
-  if (def.power) f.push(`+${def.power} ström`);
-  if (def.water) f.push(`+${def.water} vatten`);
-  if (def.launder) f.push(`tvättar ${money(def.launder * 3.75)}/mån`);
-  if (def.tourism) f.push(`${def.tourism} turistdragning`);
-  if (def.pollution) f.push('smutsar ner');
-  if (def.crimeAdd) f.push('ökar brott');
-  if (def.thugs) f.push(`${def.thugs} torpeder`);
-  if (isIllegal(game, def)) f.push('⚠️ olagligt (svarta pengar)');
+  if (def.homes) f.push(tr`${def.homes} bostäder`);
+  if (def.jobs) f.push(tr`${def.jobs} jobb`);
+  if (def.cap) f.push(tr`${def.cap} gäster/dag`);
+  if (def.power) f.push(tr`+${def.power} ström`);
+  if (def.water) f.push(tr`+${def.water} vatten`);
+  if (def.launder) f.push(tr`tvättar ${money(def.launder * 3.75)}/mån`);
+  if (def.tourism) f.push(tr`${def.tourism} turistdragning`);
+  if (def.pollution) f.push(tr('smutsar ner'));
+  if (def.crimeAdd) f.push(tr('ökar brott'));
+  if (def.thugs) f.push(tr`${def.thugs} torpeder`);
+  if (isIllegal(game, def)) f.push(tr('⚠️ olagligt (svarta pengar)'));
   return `<b>${def.name}</b><br>${out.join('<br>')}<br><small>${f.join(' · ')}</small>`;
 }
 
@@ -115,7 +116,7 @@ function setTool(t) {
   ui.tool = t;
   ui.selected = null;
   buildMenu();
-  $('#tooltip').innerHTML = t && t !== 'bulldoze' ? describe(BUILDINGS[t]) : t ? '<b>Bulldozer</b><br>Klicka eller dra för att riva.' : '';
+  $('#tooltip').innerHTML = t && t !== 'bulldoze' ? describe(BUILDINGS[t]) : t ? tr('<b>Bulldozer</b><br>Klicka eller dra för att riva.') : '';
   $('#bulldoze').classList.toggle('on', t === 'bulldoze');
 }
 
@@ -123,28 +124,28 @@ function setTool(t) {
 function hud() {
   const s = game, st = s.stats;
   const left = s.election.day - s.day;
-  $('#cash').innerHTML = `<b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b><small>${st ? `${st.profit >= 0 ? '+' : ''}${money(st.profit)}/mån` : 'kassa'}</small>`;
-  $('#dirty').innerHTML = `<b>${money(s.dirty)}</b><small>svarta pengar</small>`;
-  $('#pop').innerHTML = `<b>👥 ${s.citizens.length}</b><small>${st ? `🧳 ${Math.round(st.tourists)} turister` : 'invånare'}</small>`;
-  $('#happy').innerHTML = `<b>${st && s.citizens.length ? mood({ happy: st.happiness }) + ' ' + Math.round(st.happiness) : '–'}</b><small>lycka</small>`;
-  $('#heat').innerHTML = `<b>${'★'.repeat(stars(s))}<i>${'★'.repeat(5 - stars(s))}</i></b><small>hetta</small>`;
-  $('#date').innerHTML = `<b>${S.dateText(s.day)}</b><small>${s.opposition ? '🪧 opposition · ' : ''}val om ${left} d</small>`;
+  $('#cash').innerHTML = `<b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b><small>${st ? tr`${st.profit >= 0 ? '+' : ''}${money(st.profit)}/mån` : tr('kassa')}</small>`;
+  $('#dirty').innerHTML = tr`<b>${money(s.dirty)}</b><small>svarta pengar</small>`;
+  $('#pop').innerHTML = `<b>👥 ${s.citizens.length}</b><small>${st ? tr`🧳 ${Math.round(st.tourists)} turister` : tr('invånare')}</small>`;
+  $('#happy').innerHTML = tr`<b>${st && s.citizens.length ? mood({ happy: st.happiness }) + ' ' + Math.round(st.happiness) : '–'}</b><small>lycka</small>`;
+  $('#heat').innerHTML = tr`<b>${'★'.repeat(stars(s))}<i>${'★'.repeat(5 - stars(s))}</i></b><small>hetta</small>`;
+  $('#date').innerHTML = tr`<b>${S.dateText(s.day)}</b><small>${s.opposition ? tr('🪧 opposition · ') : ''}val om ${left} d</small>`;
   const warn = [];
-  if (s.motion) warn.push('🗳️ Omröstning väntar (Politik)');
+  if (s.motion) warn.push(tr('🗳️ Omröstning väntar (Politik)'));
   if (st) {
-    if (st.powerUse > st.powerSupply) warn.push('⚡ Strömbrist');
-    if (st.powerUse > st.water) warn.push('🚰 Vattenbrist');
-    if (st.homeless > 3) warn.push(`🛏️ ${st.homeless} hemlösa`);
-    if (st.unemployment > 0.2 && s.citizens.length > 20) warn.push('🧢 Hög arbetslöshet');
-    if (st.sat.food < 0.7 && s.citizens.length > 5) warn.push('🍔 Brist på mat');
-    if (st.sat.health < 0.6 && s.citizens.length > 20) warn.push('🏥 Brist på vård');
-    if (st.dirtiness > 0.2) warn.push('🗑️ Sopor överallt');
-    if (st.crime > 30) warn.push('🔪 Hög brottslighet');
+    if (st.powerUse > st.powerSupply) warn.push(tr('⚡ Strömbrist'));
+    if (st.powerUse > st.water) warn.push(tr('🚰 Vattenbrist'));
+    if (st.homeless > 3) warn.push(tr`🛏️ ${st.homeless} hemlösa`);
+    if (st.unemployment > 0.2 && s.citizens.length > 20) warn.push(tr('🧢 Hög arbetslöshet'));
+    if (st.sat.food < 0.7 && s.citizens.length > 5) warn.push(tr('🍔 Brist på mat'));
+    if (st.sat.health < 0.6 && s.citizens.length > 20) warn.push(tr('🏥 Brist på vård'));
+    if (st.dirtiness > 0.2) warn.push(tr('🗑️ Sopor överallt'));
+    if (st.crime > 30) warn.push(tr('🔪 Hög brottslighet'));
   }
   $('#warnings').innerHTML = warn.map((w) => `<span>${w}</span>`).join('');
   const ch = s.mode === 'campaign' && CHAPTERS[s.chapter];
   $('#goalbox').innerHTML = ch && st ? `<b>${ch.title}</b>${ch.goals.map((g) => `<div class="${g.now(s) >= g.target ? 'pos' : ''}">${g.now(s) >= g.target ? '✔' : '○'} ${g.text}</div>`).join('')}` : '';
-  $('#news').textContent = s.news[0] ? s.news[0].text : `Välkommen till ${s.name}.`;
+  $('#news').textContent = s.news[0] ? s.news[0].text : tr`Välkommen till ${s.name}.`;
   document.querySelectorAll('[data-speed]').forEach((b) => b.classList.toggle('on', Number(b.dataset.speed) === (ui.paused ? 0 : ui.speed)));
   info();
 }
@@ -157,21 +158,21 @@ function info() {
   if (!b && !c) { box.hidden = true; return; }
   box.hidden = false;
   const paint = (html) => { if (box.dataset.html !== html) { const top = box.scrollTop; box.innerHTML = box.dataset.html = html; box.scrollTop = top; } };
-  if (c) { paint(`<button class="x" data-close>×</button>${citizenCard(game, c)}<button data-goto="${c.id}">🚶 Gå dit</button>`); return; }
+  if (c) { paint(tr`<button class="x" data-close>×</button>${citizenCard(game, c)}<button data-goto="${c.id}">🚶 Gå dit</button>`); return; }
   const def = BUILDINGS[b.type];
   const people = game.citizens.filter((q) => q.home === b.id || q.job === b.id).slice(0, 6);
   const lv = b.level || 1;
   const canUpgrade = def.homes || def.jobs || def.cap;
-  paint(`<button class="x" data-close>×</button><h3>${def.name}${lv > 1 ? ` <small>nivå ${lv}</small>` : ''}</h3><p>${def.desc}</p>
-    ${b.closed > 0 ? `<p class="neg">Stängt i ${b.closed} dagar.</p>` : ''}${!S.hasRoad(game, b) ? '<p class="neg">Saknar väg!</p>' : ''}
-    ${isIllegal(game, def) ? '<p class="neg">Olaglig verksamhet</p>' : ''}
-    ${def.homes ? `<p>Boende: ${b.residents || 0} / ${Math.round(def.homes * S.levelBoost(b))}</p>` : ''}${def.jobs ? `<p>Anställda: ${b.staff || 0} / ${Math.round(def.jobs * S.levelBoost(b))}</p>` : ''}
-    ${def.serves ? `<p>Beläggning</p>${bar((b.util || 0) * 100)}` : ''}
+  paint(tr`<button class="x" data-close>×</button><h3>${def.name}${lv > 1 ? tr` <small>nivå ${lv}</small>` : ''}</h3><p>${def.desc}</p>
+    ${b.closed > 0 ? tr`<p class="neg">Stängt i ${b.closed} dagar.</p>` : ''}${!S.hasRoad(game, b) ? tr('<p class="neg">Saknar väg!</p>') : ''}
+    ${isIllegal(game, def) ? tr('<p class="neg">Olaglig verksamhet</p>') : ''}
+    ${def.homes ? tr`<p>Boende: ${b.residents || 0} / ${Math.round(def.homes * S.levelBoost(b))}</p>` : ''}${def.jobs ? tr`<p>Anställda: ${b.staff || 0} / ${Math.round(def.jobs * S.levelBoost(b))}</p>` : ''}
+    ${def.serves ? tr`<p>Beläggning</p>${bar((b.util || 0) * 100)}` : ''}
     <p>Netto: <b class="${b.profit < 0 ? 'neg' : 'pos'}">${money(b.profit || 0)}</b>/mån</p>
     ${people.map((p) => `<button class="row" data-citizen="${p.id}">${mood(p)} ${esc(p.name)}</button>`).join('')}
     <button data-visit="${b.id}">🚶 Gå hit (bossen ${venue(game, b).verb})</button>
-    ${def.homes ? `<button data-movein="${b.id}" ${game.boss.home === b.id ? 'disabled' : ''}>${game.boss.home === b.id ? '🏠 Här bor du' : '🏠 Flytta in'}</button>` : ''}
-    ${canUpgrade && lv < S.MAX_LEVEL ? `<button data-upgrade="${b.id}" ${game.cash >= S.upgradeCost(b) ? '' : 'disabled'}>⬆ Uppgradera (${money(S.upgradeCost(b))})</button>` : ''}
+    ${def.homes ? `<button data-movein="${b.id}" ${game.boss.home === b.id ? 'disabled' : ''}>${game.boss.home === b.id ? tr('🏠 Här bor du') : tr('🏠 Flytta in')}</button>` : ''}
+    ${canUpgrade && lv < S.MAX_LEVEL ? tr`<button data-upgrade="${b.id}" ${game.cash >= S.upgradeCost(b) ? '' : 'disabled'}>⬆ Uppgradera (${money(S.upgradeCost(b))})</button>` : ''}
     <button data-demolish="${b.id}">🚜 Riv</button>`);
 }
 
@@ -208,7 +209,7 @@ function showEvent() {
   }).join('');
   // Finns inget val man har råd med släpps händelsen igenom gratis.
   const stuck = ev.choices.every((c) => { const k = choiceCost(game, c); return (k.cash && game.cash < k.cash) || (k.dirty && game.dirty < k.dirty); });
-  m.innerHTML = `<div class="dialog small"><h2>${ev.title}</h2><p>${ev.text}</p><div class="choices">${choices}${stuck ? '<button data-choice="skip">Inget att göra</button>' : ''}</div></div>`;
+  m.innerHTML = `<div class="dialog small"><h2>${ev.title}</h2><p>${ev.text}</p><div class="choices">${choices}${stuck ? tr('<button data-choice="skip">Inget att göra</button>') : ''}</div></div>`;
 }
 
 // ---------- Larm ----------
@@ -220,10 +221,10 @@ function incidentList() {
     const left = Math.max(0, i.deadline - s.day);
     const actions = i.eta === null
       ? incidentOptions(s, i).map((o) => `<button data-incident="${i.id}" data-option="${o.id}" ${o.ok ? '' : 'disabled'}>${o.label}</button>`).join(' ')
-      : `<small>${i.unit ? `${UNITS[i.unit].icon} På väg, ${Math.max(0, i.eta - s.day)} d` : 'Ordnas …'}</small>`;
+      : `<small>${i.unit ? tr`${UNITS[i.unit].icon} På väg, ${Math.max(0, i.eta - s.day)} d` : tr('Ordnas …')}</small>`;
     return `<div class="alarm ${d.good ? 'good' : ''}"><b data-focus="${i.id}">${d.icon} ${d.title}${i.name ? ` · ${esc(i.name)}` : ''}</b>${i.eta === null ? `<small>${d.text(s, i)} (${left} d)</small>` : ''}${actions}</div>`;
   });
-  const units = s.incidents.length ? `<div class="units">${Object.entries(UNITS).map(([k, u]) => { const c = unitCount(s, k); return `${u.icon} ${c.free}/${c.total}`; }).join(' · ')} <button data-auto class="${s.auto ? 'on' : ''}" title="Skicka ut enheter automatiskt">Auto</button></div>` : '';
+  const units = s.incidents.length ? tr`<div class="units">${Object.entries(UNITS).map(([k, u]) => { const c = unitCount(s, k); return `${u.icon} ${c.free}/${c.total}`; }).join(' · ')} <button data-auto class="${s.auto ? 'on' : ''}" title="Skicka ut enheter automatiskt">Auto</button></div>` : '';
   const html = units + cards.join('');
   if (html !== alarmHtml) $('#incidents').innerHTML = alarmHtml = html;
 }
@@ -293,7 +294,7 @@ function showCrisis() {
   const buttons = attack
     ? defenceChoices(s).map((c) => `<button data-defend="${c.i}" ${c.ok ? '' : 'disabled'}>${c.label}</button>`).join('')
     : decisionChoices(s).map((c) => `<button data-decide="${c.i}" ${c.ok ? '' : 'disabled'}>${c.label}</button>`).join('');
-  m.innerHTML = `<div class="dialog small"><h2>${data.title}</h2><p>${attack ? 'Någon vill se dig död. ' : `${TARGETS[s.heist.target].name}, chans ${Math.round(s.heist.odds)} %. `}${data.text}</p><div class="choices">${buttons}</div></div>`;
+  m.innerHTML = `<div class="dialog small"><h2>${data.title}</h2><p>${attack ? tr('Någon vill se dig död. ') : tr`${TARGETS[s.heist.target].name}, chans ${Math.round(s.heist.odds)} %. `}${data.text}</p><div class="choices">${buttons}</div></div>`;
 }
 
 function showEnd() {
@@ -303,8 +304,8 @@ function showEnd() {
   if (!m.hidden) return;
   m.hidden = false;
   m.innerHTML = game.gameOver
-    ? `<div class="dialog small"><h2>💀 Spelet är slut</h2><p>${esc(game.gameOver)}</p><p>Du höll ut till ${S.dateText(game.day)} med ${game.citizens.length} invånare.</p><div class="choices"><button data-end="menu">Till huvudmenyn</button></div></div>`
-    : `<div class="dialog small"><h2>👑 Du vann!</h2><p>Syndatornet reser sig över ${esc(game.name)}. Staden är din.</p><div class="choices"><button data-end="continue">Fortsätt spela</button><button data-end="menu">Huvudmenyn</button></div></div>`;
+    ? tr`<div class="dialog small"><h2>💀 Spelet är slut</h2><p>${esc(game.gameOver)}</p><p>Du höll ut till ${S.dateText(game.day)} med ${game.citizens.length} invånare.</p><div class="choices"><button data-end="menu">Till huvudmenyn</button></div></div>`
+    : tr`<div class="dialog small"><h2>👑 Du vann!</h2><p>Syndatornet reser sig över ${esc(game.name)}. Staden är din.</p><div class="choices"><button data-end="continue">Fortsätt spela</button><button data-end="menu">Huvudmenyn</button></div></div>`;
 }
 
 // ---------- Meny, spara och ladda ----------
@@ -319,36 +320,37 @@ async function showMenu(page = 'main') {
   const m = $('#menu');
   m.hidden = false;
   const inf = await store.serverInfo();
-  const upd = inf.server ? `<p class="update">${esc(inf.update)} <small>version ${esc(inf.version)}</small></p>` : '<p class="update">Startad utan launcher: ingen automatisk uppdatering, sparar i webbläsaren.</p>';
+  const upd = inf.server ? `<p class="update">${esc(launcherText(inf.update))} <small>version ${esc(inf.version)}</small></p>` : tr('<p class="update">Startad utan launcher: ingen automatisk uppdatering, sparar i webbläsaren.</p>');
+  const other = lang === 'sv' ? '🌐 English' : '🌐 Svenska';
   let html = '';
   let latest = null;
   if (page === 'main' && !started) {
     try { latest = (await store.listSaves())[0]; } catch { /* visas under Ladda spel */ }
   }
   if (page === 'main') {
-    html = `<h1>SEXULAND</h1><p class="tag">Bygg syndens huvudstad</p>
-      ${started && !game.gameOver ? '<button data-menu="resume">▶ Fortsätt</button>' : ''}
-      ${latest ? `<button data-menu="doload" data-slot="${esc(latest.slot)}">▶ Fortsätt senaste (${esc(latest.meta?.name || latest.slot)})</button>` : ''}
+    html = tr`<h1>SEXULAND</h1><p class="tag">Bygg syndens huvudstad</p>
+      ${started && !game.gameOver ? tr('<button data-menu="resume">▶ Fortsätt</button>') : ''}
+      ${latest ? tr`<button data-menu="doload" data-slot="${esc(latest.slot)}">▶ Fortsätt senaste (${esc(latest.meta?.name || latest.slot)})</button>` : ''}
       <button data-menu="new">✨ Nytt spel</button><button data-menu="load">📂 Ladda spel</button>
-      ${started && !game.gameOver ? '<button data-menu="save">💾 Spara spel</button>' : ''}
-      <button data-menu="help">❓ Så spelar du</button><button data-menu="sound">🔊 Ljud och musik</button>${inf.server ? '<button data-menu="quit">⏻ Avsluta</button>' : ''}${upd}
+      ${started && !game.gameOver ? tr('<button data-menu="save">💾 Spara spel</button>') : ''}
+      <button data-menu="help">❓ Så spelar du</button><button data-menu="sound">🔊 Ljud och musik</button>${inf.server ? tr('<button data-menu="quit">⏻ Avsluta</button>') : ''}<button data-menu="lang">${other}</button>${upd}
       <p class="dim">18+ · Alla figurer är vuxna och påhittade.</p>`;
   } else if (page === 'new') {
-    html = `<h2>Nytt spel</h2><label>Stadens namn<input id="cityname" maxlength="24" value="Lusthamn"></label>
+    html = tr`<h2>Nytt spel</h2><label>Stadens namn<input id="cityname" maxlength="24" value="Lusthamn"></label>
       <label>Läge<select id="mode"><option value="campaign">Kampanj (6 kapitel)</option><option value="sandbox">Fri lek (allt upplåst)</option></select></label>
       <label>Svårighet<select id="difficulty">${Object.entries(DIFFICULTIES).map(([k, d]) => `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
       <button data-menu="start">Sätt spaden i marken</button><button data-menu="main">Tillbaka</button>`;
   } else if (page === 'sound') {
     const slider = (key, label) => `<label>${label}: <b>${Math.round(audio.settings[key] * 100)} %</b><input type="range" min="0" max="100" value="${Math.round(audio.settings[key] * 100)}" data-volume="${key}"></label>`;
-    html = `<h2>Ljud och musik</h2>${slider('master', 'Huvudvolym')}${slider('music', 'Musik')}${slider('sfx', 'Ljudeffekter')}${slider('ambience', 'Stadsljud')}
+    html = tr`<h2>Ljud och musik</h2>${slider('master', tr('Huvudvolym'))}${slider('music', tr('Musik'))}${slider('sfx', tr('Ljudeffekter'))}${slider('ambience', tr('Stadsljud'))}
       <p class="dim">Musiken följer stämningen: ${Object.values(STYLES).map((v) => v.name).join(' · ')}. Tryck M för att stänga av allt ljud.</p><button data-menu="main">Tillbaka</button>`;
   } else if (page === 'load' || page === 'save') {
     let saves = [], error = '';
     try { saves = await store.listSaves(); } catch (e) { error = e.message; }
-    const rows = saves.map((v) => `<div class="save"><button data-menu="${page === 'load' ? 'doload' : 'dosave'}" data-slot="${esc(v.slot)}"><b>${esc(v.slot)}</b><small>${esc(v.meta?.name || '?')} · dag ${Number(v.meta?.day) || 0} · ${Number(v.meta?.pop) || 0} inv. · ${new Date(v.meta?.saved || 0).toLocaleString('sv-SE')}</small></button><button data-menu="delete" data-slot="${esc(v.slot)}" data-page="${page}" title="Ta bort">🗑️</button></div>`).join('');
+    const rows = saves.map((v) => tr`<div class="save"><button data-menu="${page === 'load' ? 'doload' : 'dosave'}" data-slot="${esc(v.slot)}"><b>${esc(v.slot)}</b><small>${esc(v.meta?.name || '?')} · dag ${Number(v.meta?.day) || 0} · ${Number(v.meta?.pop) || 0} inv. · ${new Date(v.meta?.saved || 0).toLocaleString(locale)}</small></button><button data-menu="delete" data-slot="${esc(v.slot)}" data-page="${page}" title="Ta bort">🗑️</button></div>`).join('');
     html = page === 'save'
-      ? `<h2>Spara spel</h2><label>Namn<input id="slot" maxlength="32" value="${esc(game.name)}"></label><button data-menu="dosave">💾 Spara</button>${rows}<button data-menu="export">⬇ Exportera till fil</button><button data-menu="main">Tillbaka</button>`
-      : `<h2>Ladda spel</h2>${rows || '<p>Inga sparade spel.</p>'}<label class="file">Importera sparfil<input type="file" id="import" accept=".json"></label><button data-menu="main">Tillbaka</button>`;
+      ? tr`<h2>Spara spel</h2><label>Namn<input id="slot" maxlength="32" value="${esc(game.name)}"></label><button data-menu="dosave">💾 Spara</button>${rows}<button data-menu="export">⬇ Exportera till fil</button><button data-menu="main">Tillbaka</button>`
+      : tr`<h2>Ladda spel</h2>${rows || tr('<p>Inga sparade spel.</p>')}<label class="file">Importera sparfil<input type="file" id="import" accept=".json"></label><button data-menu="main">Tillbaka</button>`;
     if (error) html += `<p class="neg">${esc(error)}</p>`;
   }
   m.innerHTML = `<div class="dialog small menu">${html}</div>`;
@@ -365,8 +367,8 @@ async function save(slot, quiet) {
   if (!started || game.gameOver) return;
   try {
     await store.saveGame(slot, meta(), JSON.parse(S.serialize(game)));
-    if (!quiet) toast(`Sparat som "${slot}"`);
-  } catch (e) { toast(`Kunde inte spara: ${e.message}`); }
+    if (!quiet) toast(tr`Sparat som "${slot}"`);
+  } catch (e) { toast(tr`Kunde inte spara: ${e.message}`); }
 }
 
 function adopt(state) {
@@ -390,17 +392,26 @@ function adopt(state) {
 }
 
 async function load(slot) {
-  try { adopt(S.deserialize(await store.loadGame(slot))); toast(`Laddade "${slot}"`); }
-  catch (e) { toast(`Kunde inte ladda: ${e.message}`); }
+  try { adopt(S.deserialize(await store.loadGame(slot))); toast(tr`Laddade "${slot}"`); }
+  catch (e) { toast(tr`Kunde inte ladda: ${e.message}`); }
+}
+
+// Språket byts genom att sidan laddas om; pågående spel följer med
+const RESUME = 'sexuland:resume';
+function switchLanguage() {
+  if (started && !game.gameOver) sessionStorage.setItem(RESUME, S.serialize(game));
+  setLang(lang === 'sv' ? 'en' : 'sv');
+  location.reload();
 }
 
 async function menuAction(el) {
   const a = el.dataset.menu;
   if (a === 'resume') hideMenu();
+  else if (a === 'lang') switchLanguage();
   else if (['main', 'new', 'load', 'save', 'sound'].includes(a)) showMenu(a);
   else if (a === 'help') { hideMenu(); if (!started) ui.menu = true; openPanel('help'); }
   else if (a === 'start') {
-    adopt(S.newGame({ name: $('#cityname').value.trim() || 'Lusthamn', mode: $('#mode').value, difficulty: $('#difficulty').value }));
+    adopt(S.newGame({ name: $('#cityname').value.trim() || tr('Lusthamn'), mode: $('#mode').value, difficulty: $('#difficulty').value }));
     openPanel('help');
   } else if (a === 'dosave') {
     const slot = (el.dataset.slot || $('#slot').value).trim();
@@ -410,7 +421,7 @@ async function menuAction(el) {
   } else if (a === 'doload') load(el.dataset.slot);
   else if (a === 'delete') {
     if (el.dataset.confirm) { await store.deleteSave(el.dataset.slot); showMenu(el.dataset.page); }
-    else { el.dataset.confirm = '1'; el.textContent = 'Säker?'; }
+    else { el.dataset.confirm = '1'; el.textContent = tr('Säker?'); }
   } else if (a === 'export') {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob([JSON.stringify({ meta: meta(), state: JSON.parse(S.serialize(game)) })], { type: 'application/json' }));
@@ -420,7 +431,7 @@ async function menuAction(el) {
   } else if (a === 'quit') {
     await save('autosave', true);
     await store.quitLauncher();
-    document.body.innerHTML = '<p style="padding:40px;font:16px monospace;color:#fff">Launchern är stängd. Du kan stänga fliken.</p>';
+    document.body.innerHTML = tr('<p style="padding:40px;font:16px monospace;color:#fff">Launchern är stängd. Du kan stänga fliken.</p>');
   }
 }
 
@@ -511,9 +522,9 @@ $('#markers').addEventListener('click', (e) => {
   if (!inc) return;
   const best = incidentOptions(game, inc).find((o) => o.ok);
   if (inc.bid) ui.selected = null;
-  if (!best) toast(inc.eta === null ? 'Inga lediga enheter.' : 'Redan på väg.');
-  else if (best.id === 'unit') toast(handleIncident(game, inc.id, best.id) || `${INCIDENTS[inc.kind].title}: på väg!`);
-  else toast('Välj åtgärd i larmlistan till vänster.');
+  if (!best) toast(inc.eta === null ? tr('Inga lediga enheter.') : tr('Redan på väg.'));
+  else if (best.id === 'unit') toast(handleIncident(game, inc.id, best.id) || tr`${INCIDENTS[inc.kind].title}: på väg!`);
+  else toast(tr('Välj åtgärd i larmlistan till vänster.'));
   incidentList();
 });
 // Närmar sig bossen någon för att kunna prata
@@ -528,7 +539,7 @@ function goTo(c) {
   const w = renderer.citizenPositions().find((p) => p[0] === c.id);
   if (w) return walkTo(game, Math.floor(w[1]), Math.floor(w[2]));
   const b = game.buildings.find((q) => q.id === (c.home || c.job));
-  return b ? visit(game, b) : 'Vet inte var personen håller hus.';
+  return b ? visit(game, b) : tr('Vet inte var personen håller hus.');
 }
 
 const keys = new Set();
@@ -578,7 +589,7 @@ document.addEventListener('click', (e) => {
   else if (d.social) {
     const c = game.citizens.find((q) => q.id === Number(d.id));
     if (c && nearCitizen(c)) toast(interact(game, c.id, d.social));
-    else if (c) toast(goTo(c) || `Du går mot ${c.name}. Försök igen när du är framme.`);
+    else if (c) toast(goTo(c) || tr`Du går mot ${c.name}. Försök igen när du är framme.`);
     renderPanel();
     hud();
   } else if (d.goto) { const c = game.citizens.find((q) => q.id === Number(d.goto)); if (c) toast(goTo(c)); }
@@ -627,8 +638,8 @@ document.addEventListener('change', async (e) => {
     e.target.blur();
   }
   if (e.target.id === 'import' && e.target.files[0]) {
-    try { const d = JSON.parse(await e.target.files[0].text()); adopt(S.deserialize(d.state || d)); toast('Importerat.'); }
-    catch (err) { toast(`Kunde inte importera: ${err.message}`); }
+    try { const d = JSON.parse(await e.target.files[0].text()); adopt(S.deserialize(d.state || d)); toast(tr('Importerat.')); }
+    catch (err) { toast(tr`Kunde inte importera: ${err.message}`); }
   }
 });
 $('#items').addEventListener('mouseover', (e) => { const b = e.target.closest('[data-type]'); if (b) $('#tooltip').innerHTML = describe(BUILDINGS[b.dataset.type]); });
@@ -641,7 +652,7 @@ let slow = 0, hinted = false;
 function watchSpeed(ms) {
   if (hinted || !started || ui.menu || ui.quality === 'low' || document.hidden || ms > 1000) return;
   slow = Math.max(0, slow + (ms > 45 ? ms : -ms) / 1000);
-  if (slow > 8) { hinted = true; toast('Går det segt? Välj "Grafik: låg" nere till höger.'); }
+  if (slow > 8) { hinted = true; toast(tr('Går det segt? Välj "Grafik: låg" nere till höger.')); }
 }
 function frame(now) {
   watchSpeed(now - last);
@@ -689,11 +700,17 @@ for (const select of document.querySelectorAll('[data-gfx]')) {
   const value = gfxSettings[select.dataset.gfx];
   if (value) { ui[select.dataset.gfx] = value; select.value = value; }
 }
+translatePage();
 setTool(null);
 // större pixlar som standard när skärmen räcker till
 if (window.innerWidth >= 1100 && window.innerHeight >= 700) renderer.zoomBy(1);
 muteButton();
 hud();
+const carried = sessionStorage.getItem(RESUME);
+if (carried) {
+  sessionStorage.removeItem(RESUME);
+  adopt(S.deserialize(carried));
+}
 showMenu();
 requestAnimationFrame(frame);
 document.addEventListener('visibilitychange', () => {

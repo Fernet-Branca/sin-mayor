@@ -1,4 +1,5 @@
 // Tillstånd, karta, placering och slump. Ingen DOM här: simuleringen kan testas i Node.
+import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { DIFFICULTIES, GANGS, FIRST_NAMES, LAST_NAMES, TRAITS } from '../data/content.js';
 
@@ -40,7 +41,7 @@ function makeTerrain(s) {
   return t;
 }
 
-export function newGame({ difficulty = 'normal', mode = 'campaign', seed = Date.now() % 1e9, name = 'Lusthamn' } = {}) {
+export function newGame({ difficulty = 'normal', mode = 'campaign', seed = Date.now() % 1e9, name = tr('Lusthamn') } = {}) {
   const d = DIFFICULTIES[difficulty];
   const s = {
     version: SAVE_VERSION, seed, rng: seed | 0, name, mode, difficulty,
@@ -105,15 +106,15 @@ export function buildCost(s, type) {
 // Returnerar null om det går att bygga, annars en förklaring.
 export function canPlace(s, type, x, y, occ = occupancy(s)) {
   const def = BUILDINGS[type];
-  if (s.gameOver) return 'Spelet är slut';
-  if (s.mode !== 'sandbox' && maxPop(s) < def.unlock) return `Låses upp vid ${def.unlock} invånare`;
-  if (def.unique && s.buildings.some((b) => b.type === type)) return 'Kan bara byggas en gång';
+  if (s.gameOver) return tr('Spelet är slut');
+  if (s.mode !== 'sandbox' && maxPop(s) < def.unlock) return tr`Låses upp vid ${def.unlock} invånare`;
+  if (def.unique && s.buildings.some((b) => b.type === type)) return tr('Kan bara byggas en gång');
   for (let yy = y; yy < y + def.size; yy++) {
     for (let xx = x; xx < x + def.size; xx++) {
-      if (!inside(xx, yy)) return 'Utanför kartan';
+      if (!inside(xx, yy)) return tr('Utanför kartan');
       const i = idx(xx, yy);
-      if (s.terrain[i] === WATER) return 'Kan inte bygga på vatten';
-      if (occ[i] || s.roads[i]) return 'Upptaget';
+      if (s.terrain[i] === WATER) return tr('Kan inte bygga på vatten');
+      if (occ[i] || s.roads[i]) return tr('Upptaget');
     }
   }
   if (def.needsWater) {
@@ -121,9 +122,9 @@ export function canPlace(s, type, x, y, occ = occupancy(s)) {
     for (let yy = y - 2; yy < y + def.size + 2; yy++) {
       for (let xx = x - 2; xx < x + def.size + 2; xx++) if (inside(xx, yy) && s.terrain[idx(xx, yy)] === WATER) near = true;
     }
-    if (!near) return 'Måste ligga vid vatten';
+    if (!near) return tr('Måste ligga vid vatten');
   }
-  if (s.cash < buildCost(s, type)) return 'Inte råd';
+  if (s.cash < buildCost(s, type)) return tr('Inte råd');
   return null;
 }
 
@@ -132,8 +133,8 @@ export const maxPop = (s) => Math.max(s.peakPop || 0, s.citizens.length);
 export function place(s, type, x, y) {
   if (type === 'road') {
     const i = idx(x, y);
-    if (!inside(x, y) || s.roads[i] || s.terrain[i] === WATER || occupancy(s)[i]) return 'Upptaget';
-    if (s.cash < BUILDINGS.road.cost) return 'Inte råd';
+    if (!inside(x, y) || s.roads[i] || s.terrain[i] === WATER || occupancy(s)[i]) return tr('Upptaget');
+    if (s.cash < BUILDINGS.road.cost) return tr('Inte råd');
     s.cash -= BUILDINGS.road.cost;
     s.roads[i] = 1;
     s.terrain[i] = GRASS;
@@ -163,10 +164,10 @@ export const upgradeCost = (b) => Math.round(BUILDINGS[b.type].cost * 0.7 * (b.l
 
 export function upgrade(s, b) {
   const d = BUILDINGS[b.type];
-  if (!(d.homes || d.jobs || d.cap)) return 'Kan inte uppgraderas.';
-  if ((b.level || 1) >= MAX_LEVEL) return 'Redan på högsta nivån.';
+  if (!(d.homes || d.jobs || d.cap)) return tr('Kan inte uppgraderas.');
+  if ((b.level || 1) >= MAX_LEVEL) return tr('Redan på högsta nivån.');
   const cost = upgradeCost(b);
-  if (s.cash < cost) return 'Inte råd.';
+  if (s.cash < cost) return tr('Inte råd.');
   s.cash -= cost;
   b.level = (b.level || 1) + 1;
   return null;
@@ -197,8 +198,8 @@ export function addNews(s, text) {
 }
 
 export function dateText(day) {
-  const months = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
-  return `${(day % 30) + 1} ${months[Math.floor(day / 30) % 12]} år ${Math.floor(day / 360) + 1}`;
+  const months = tr('jan feb mar apr maj jun jul aug sep okt nov dec').split(' ');
+  return tr`${(day % 30) + 1} ${months[Math.floor(day / 30) % 12]} år ${Math.floor(day / 360) + 1}`;
 }
 
 // Äldre sparningar: större karta och nya fält, utan att något flyttas.
@@ -223,7 +224,7 @@ export const serialize = (s) => JSON.stringify(s);
 export function deserialize(text) {
   const s = typeof text === 'string' ? JSON.parse(text) : text;
   if (!s || s.version !== SAVE_VERSION || !Array.isArray(s.buildings) || !Array.isArray(s.citizens)) {
-    throw new Error('Sparfilen har fel format eller version');
+    throw new Error(tr('Sparfilen har fel format eller version'));
   }
   migrate(s);
   // Byggnader som tagits bort i en uppdatering rensas bort.

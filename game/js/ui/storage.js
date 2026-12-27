@@ -1,4 +1,5 @@
 // Sparfiler: via launcherns server (riktiga filer), annars webbläsarens lagring.
+import { tr } from '../i18n.js';
 let info = null;
 
 export async function serverInfo() {
@@ -17,7 +18,7 @@ async function api(path, options = {}) {
   const i = await serverInfo();
   const r = await fetch(path, { cache: 'no-store', ...options, headers: { 'X-Sexuland-Token': i.token, ...(options.headers || {}) } });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.error || `Serverfel ${r.status}`);
+  if (!r.ok) throw new Error(body.error || tr`Serverfel ${r.status}`);
   return body;
 }
 

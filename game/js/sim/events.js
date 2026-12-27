@@ -1,4 +1,5 @@
 // Händelsemotorn: väljer händelser, kör val och schemalägger följder.
+import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { EVENTS } from '../data/events.js';
 import { rand, pick, addNews, removeBuilding } from './state.js';
@@ -27,8 +28,8 @@ export function choose(s, i) {
   if (!ev) { s.event = null; return null; }
   const ch = ev.choices[i];
   const cost = choiceCost(s, ch);
-  if (cost.cash && s.cash < cost.cash) return 'Inte råd.';
-  if (cost.dirty && s.dirty < cost.dirty) return 'Inte nog med svarta pengar.';
+  if (cost.cash && s.cash < cost.cash) return tr('Inte råd.');
+  if (cost.dirty && s.dirty < cost.dirty) return tr('Inte nog med svarta pengar.');
   s.cash -= cost.cash;
   s.dirty -= cost.dirty;
   s.seenEvents[s.event] = s.day;

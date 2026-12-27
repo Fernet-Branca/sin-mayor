@@ -1,4 +1,7 @@
 // Alla byggnader. Pengar anges per månad (30 dagar), produktion per dag.
+import { tr, lang } from '../i18n.js';
+import { BUILDINGS_EN } from '../lang/buildings.en.js';
+
 export const CATEGORIES = [
   { id: 'infra', name: 'Infrastruktur', icon: '🛣️' },
   { id: 'home', name: 'Bostäder', icon: '🏠' },
@@ -182,3 +185,11 @@ b('radio', 'power', 'Piratradio', 1500, 80, 1, 50, [16, '#5a4a6a', '#2a2036', 'a
 b('helipad', 'power', 'Helikopterplatta', 5500, 260, 2, 300, [4, '#6a6e78', '#ffd23e', 'helipad'], { jobs: 4, tourism: 25, heatShield: 1, unique: true }, 'Snabb väg ut när det hettar till.');
 b('flamingo', 'deco', 'Flamingodamm', 500, 14, 1, 20, [0, '#4fc3e8', '#ff7ad9', 'flamingo'], { beauty: 4, noRoad: true }, 'Rosa fåglar på ett ben.');
 b('mural', 'deco', 'Neonmonument', 1100, 20, 1, 60, [30, '#2a2236', '#ff3ea5', 'sign', '★', '#5ad1ff'], { beauty: 3, tourism: 8, noRoad: true }, 'Syns från rymden.');
+
+if (lang === 'en') {
+  for (const def of Object.values(BUILDINGS)) {
+    [def.name, def.desc] = BUILDINGS_EN[def.id] ?? [def.name, def.desc];
+    if (def.look.sign) def.look.sign = tr(def.look.sign);
+  }
+  for (const c of CATEGORIES) c.name = tr(c.name);
+}

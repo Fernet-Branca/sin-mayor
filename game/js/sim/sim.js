@@ -1,4 +1,5 @@
 // En dag i staden: ström, jobb, behov, ekonomi, droger, brott, hetta och inflyttning.
+import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { RESOURCES, POLICIES, DIFFICULTIES, TRAITS, CHAPTERS } from '../data/content.js';
 import { SIZE, idx, inside, rand, hasRoad, makeCitizen, addNews, levelBoost } from './state.js';
@@ -249,7 +250,7 @@ export function day(s) {
     if (pol.dirtyCost) {
       const c = pol.dirtyCost / 30;
       if (s.dirty >= c) s.dirty -= c;
-      else { s.policies[id] = false; addNews(s, 'Polischefen fick inga pengar. Mutorna upphör.'); }
+      else { s.policies[id] = false; addNews(s, tr('Polischefen fick inga pengar. Mutorna upphör.')); }
     }
   }
   money.loan = (s.loan * 0.012) / 30;
@@ -322,7 +323,7 @@ export function day(s) {
   if (leaving.length) {
     const gone = new Set(leaving);
     s.citizens = s.citizens.filter((c) => !gone.has(c));
-    if (rand(s) < 0.25) addNews(s, `${leaving[0].name} har fått nog och lämnar staden.`);
+    if (rand(s) < 0.25) addNews(s, tr`${leaving[0].name} har fått nog och lämnar staden.`);
   }
 
   // --- Inflyttning ---
@@ -383,14 +384,14 @@ function checkGoals(s) {
   const ch = CHAPTERS[s.chapter];
   if (!ch || !ch.goals.every((g) => g.now(s) >= g.target)) return;
   s.cash += ch.reward;
-  addNews(s, `🏆 ${ch.title} klart! Belöning $${ch.reward}.`);
+  addNews(s, tr`🏆 ${ch.title} klart! Belöning $${ch.reward}.`);
   s.chapter++;
   if (s.chapter >= CHAPTERS.length) s.won = true;
 }
 
 function checkDefeat(s) {
   s.brokeDays = s.cash < 0 ? s.brokeDays + 1 : 0;
-  if (s.brokeDays === 1) addNews(s, '⚠️ Kassan är tom! Du har 120 dagar på dig.');
+  if (s.brokeDays === 1) addNews(s, tr('⚠️ Kassan är tom! Du har 120 dagar på dig.'));
   if (s.mode === 'sandbox') return;
-  if (s.brokeDays > 120 || s.cash < -25000) s.gameOver = 'Konkurs. Fordringsägarna har tagit allt, inklusive dina skor.';
+  if (s.brokeDays > 120 || s.cash < -25000) s.gameOver = tr('Konkurs. Fordringsägarna har tagit allt, inklusive dina skor.');
 }

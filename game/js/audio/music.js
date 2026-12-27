@@ -1,24 +1,26 @@
 // Musiken komponeras i koden. Ren data utan WebAudio, så att den kan testas.
 // En takt = 16 sextondelssteg. Varje not: { step, len, midi, inst, vel }.
 
+import { tr } from '../i18n.js';
+
 export const STYLES = {
   menu: {
-    name: 'Neonintro', bpm: 82, swing: 0,
+    name: tr('Neonintro'), bpm: 82, swing: 0,
     chords: [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]],
     scale: [69, 72, 74, 76, 79, 81, 84],
   },
   lounge: {
-    name: 'Eftermiddag i Lusthamn', bpm: 104, swing: 0.3,
+    name: tr('Eftermiddag i Lusthamn'), bpm: 104, swing: 0.3,
     chords: [[50, 53, 57, 60], [55, 59, 62, 65], [48, 52, 55, 59], [57, 61, 64, 67], [50, 53, 57, 60], [55, 59, 62, 65], [52, 55, 59, 62], [57, 61, 64, 67]],
     scale: [72, 74, 76, 77, 79, 81, 83, 84],
   },
   neon: {
-    name: 'Syndens timmar', bpm: 112, swing: 0,
+    name: tr('Syndens timmar'), bpm: 112, swing: 0,
     chords: [[57, 60, 64, 69], [53, 57, 60, 65], [55, 59, 62, 67], [52, 55, 59, 64]],
     scale: [69, 72, 74, 76, 79, 81],
   },
   noir: {
-    name: 'Hetta', bpm: 76, swing: 0.18,
+    name: tr('Hetta'), bpm: 76, swing: 0.18,
     chords: [[50, 53, 57, 61], [50, 53, 57, 60], [46, 50, 53, 57], [45, 49, 52, 55]],
     scale: [62, 65, 68, 69, 70, 73, 74, 77],
   },

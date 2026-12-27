@@ -81,6 +81,11 @@ npm test   # kräver Node 20+, bara för testerna
 - Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen. Du röstar om borgmästarens förslag och kan fälla dem för att gynna dig själv, eller köpa stöd av gängen och ta makten med våld.
 - Vallöften ska hållas över tid, inte bara på en viss dag.
 
+## Språk
+
+Spelet finns på svenska och engelska. Byt med 🌐-knappen i menyn.
+The game is available in Swedish and English; switch with the 🌐 button in the menu.
+
 ## Licens
 
 © 2026 Fernet-Branca. Alla rättigheter förbehållna. Se [LICENSE](LICENSE).

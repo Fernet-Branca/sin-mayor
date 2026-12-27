@@ -1,4 +1,5 @@
 // Pixelkonsten för alla byggnader.
+import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { Pix, rgb, shade, mix, noise, rng, N, MAT, textWidth, eachTextPixel } from './pixel.js';
 
@@ -392,8 +393,8 @@ const SPECIAL = {
     p.rect(u, v, -22, 0, 3, 24, '#555'); p.rect(u, v, 20, 0, 3, 24, '#555');
     p.rect(u, v, -30, 22, 61, 30, '#333'); p.rect(u, v, -28, 24, 57, 26, '#f0e8d2');
     p.rect(u, v, -25, 27, 16, 19, '#e8a888'); p.rect(u, v, -26, 42, 18, 6, '#4a2a18'); p.rect(u, v, -22, 39, 3, 2, '#222'); p.rect(u, v, -15, 39, 3, 2, '#222'); p.rect(u, v, -22, 31, 10, 3, '#b3263c'); p.rect(u, v, -20, 31, 6, 1, '#fff');
-    eachTextPixel('VÄLJ', 2, (x, y) => p.dot(u, v, -4 + x, 46 - y, '#b3263c', '#c02038'));
-    eachTextPixel('MIG!', 2, (x, y) => p.dot(u, v, -4 + x, 35 - y, '#1f4a8a', '#2060c0'));
+    eachTextPixel(tr('VÄLJ'), 2, (x, y) => p.dot(u, v, -4 + x, 46 - y, '#b3263c', '#c02038'));
+    eachTextPixel(tr('MIG!'), 2, (x, y) => p.dot(u, v, -4 + x, 35 - y, '#1f4a8a', '#2060c0'));
     for (const dx of [-24, -8, 8, 24]) { p.rect(u, v, dx, 52, 1, 3, '#555'); p.rect(u, v, dx - 1, 55, 3, 2, '#ffe9a0', '#ffe080'); }
     p.light(0.5, 0.7, 40, '#ffe6b0', 1.3, 0.8);
   },

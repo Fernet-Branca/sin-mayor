@@ -1,4 +1,5 @@
 // WebGL2-pipeline: geometri (färg/normal/ljus) → ljusackumulering → komposit → partiklar → bloom → skärm.
+import { tr } from '../i18n.js';
 import { SIZE } from '../sim/state.js';
 
 export const OX = SIZE * 32, OY = 120;
@@ -256,7 +257,7 @@ void main(){
 
 export function createPipeline(canvas, atlas) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
-  if (!gl) throw new Error('Webbläsaren saknar WebGL2. Uppdatera den eller slå på hårdvaruacceleration.');
+  if (!gl) throw new Error(tr('Webbläsaren saknar WebGL2. Uppdatera den eller slå på hårdvaruacceleration.'));
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   const lightScale = floatOk ? 1 : 0.25;
 
