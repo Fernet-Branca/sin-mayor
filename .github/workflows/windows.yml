@@ -17,12 +17,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: "3.12"
       - name: Testa launchern
         run: python -m unittest discover -s tests
       - name: Bygg Sexuland.exe
         run: |
-          python -m pip install pyinstaller
+          python -m pip install pyinstaller pywebview
           pyinstaller --onefile --noconsole --name Sexuland --icon assets/sexuland.ico app.py
       - name: Packa
         shell: pwsh
@@ -52,6 +52,25 @@ jobs:
             if (-not $ok) { Get-Content prov/Sexuland/launcher.log -ErrorAction SilentlyContinue; exit 1 }
           }
           if (-not (Test-Path prov/Sexuland/saves)) { Write-Host "mappen saves saknas"; exit 1 }
+      - name: Provkör spelfönstret
+        shell: pwsh
+        run: |
+          Start-Process prov/Sexuland/Sexuland.exe -ArgumentList "--no-update --port 8767"
+          $ok = $false
+          foreach ($i in 1..90) {
+            Start-Sleep 1
+            try { $info = Invoke-RestMethod "http://127.0.0.1:8767/api/info" } catch { continue }
+            $window = Get-Process Sexuland -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Sexuland" }
+            if ($window -and $info.windows -ge 1) { $ok = $true; break }
+          }
+          Write-Host "eget fönster med spelet laddat: $ok"
+          if (-not $ok) { Get-Content prov/Sexuland/launcher.log -ErrorAction SilentlyContinue; exit 1 }
+          $window.CloseMainWindow() | Out-Null
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            if (-not (Get-Process Sexuland -ErrorAction SilentlyContinue)) { Write-Host "avslutades när fönstret stängdes"; exit 0 }
+          }
+          Write-Host "processen blev kvar"; exit 1
       - name: Publicera
         shell: bash
         env:

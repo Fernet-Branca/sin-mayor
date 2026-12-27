@@ -22,6 +22,11 @@ import urllib.request  # noqa: F401
 import webbrowser  # noqa: F401
 import zipfile  # noqa: F401
 
+try:
+    import webview  # noqa: F401  # ger spelet ett eget programfönster
+except ImportError:
+    pass
+
 
 def main():
     root = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent

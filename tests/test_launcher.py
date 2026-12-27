@@ -180,6 +180,26 @@ class ServerTest(unittest.TestCase):
         self.call("/api/saves/Min%20stad", "DELETE")
         self.assertEqual(self.call("/api/saves/Min%20stad")[0], 404)
 
+    def test_native_window_and_fallback(self):
+        server, _ = launcher.make_server(0, Path(self.tmp.name), {})
+        url = f"http://127.0.0.1:{server.server_address[1]}/"
+        destroyed = threading.Event()
+
+        def start(func, **kwargs):  # spelaren väljer Avsluta i menyn
+            worker = threading.Thread(target=func)
+            worker.start()
+            server.shutdown()
+            worker.join(5)
+
+        window = mock.Mock(destroy=destroyed.set)
+        fake = mock.Mock(create_window=mock.Mock(return_value=window), start=start)
+        self.assertTrue(launcher.native_window(fake, server, url, self.tmp.name))
+        self.assertTrue(destroyed.is_set())
+        fake.start = mock.Mock(side_effect=RuntimeError("ingen WebView2"))
+        with mock.patch("builtins.print"):
+            self.assertFalse(launcher.native_window(fake, server, url, self.tmp.name))
+        server.server_close()
+
     def test_stops_when_the_window_closes(self):
         self.server.ping = 0.1
         launcher.stop_when_closed(self.server, grace=0.5)

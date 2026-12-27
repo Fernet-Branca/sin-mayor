@@ -1,6 +1,7 @@
 __pycache__/
 .update.json
 /saves/
+/.webview/
 /launcher.log
 *.tmp
 /dist/

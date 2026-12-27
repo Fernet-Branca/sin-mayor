@@ -270,7 +270,7 @@ def make_server(port, saves, info):
             if self.path == "/api/alive":
                 return self.alive()
             if self.path == "/api/info":
-                return self.reply(200, {"server": True, "token": token, **info})
+                return self.reply(200, {"server": True, "token": token, "windows": self.server.windows, **info})
             if not self.path.startswith("/api/"):
                 return super().do_GET()
             if not self.authorized():
@@ -353,6 +353,40 @@ def stop_when_closed(server, grace=15.0, startup=None):
     threading.Thread(target=watch, daemon=True).start()
 
 
+def load_webview():
+    """pywebview ger ett riktigt eget spelfönster. Det följer med i Sexuland.exe och är annars valfritt."""
+    try:
+        import webview
+    except Exception:  # saknas eller går inte att ladda
+        return None
+    return webview
+
+
+def native_window(webview, server, url, storage):
+    """Visar spelet i ett eget programfönster tills det stängs. False om fönstret inte gick att öppna."""
+    serving = threading.Thread(target=server.serve_forever, daemon=True)
+    serving.start()
+    try:
+        window = webview.create_window("Sexuland", url, width=1440, height=900, min_size=(900, 600))
+
+        def close_on_quit():  # "Avsluta" i spelmenyn stoppar servern, då ska fönstret bort
+            serving.join()
+            try:
+                window.destroy()
+            except Exception:  # fönstret är redan stängt
+                pass
+
+        webview.start(close_on_quit, gui="edgechromium" if sys.platform == "win32" else None,
+                      private_mode=False, storage_path=str(storage))  # minns språk och grafikval
+        return True
+    except Exception as err:  # t.ex. att WebView2 saknas
+        print(f"Kunde inte öppna spelfönstret ({err}). Använder webbläsaren i stället.")
+        return False
+    finally:
+        server.shutdown()
+        serving.join()
+
+
 def reload_launcher():
     spec = importlib.util.spec_from_file_location("launcher_updated", Path(__file__).resolve())
     module = importlib.util.module_from_spec(spec)
@@ -395,6 +429,10 @@ def main(argv=None):
     print(f"Spelet körs på {url}")
     print(f"Sparfiler: {save_dir()}")
     print("Spelet stängs när du stänger spelfönstret.")
+    webview = None if args.no_browser or args.tab else load_webview()
+    if webview and native_window(webview, server, url, Path(ROOT) / ".webview"):
+        server.server_close()
+        return 0
     if not args.no_browser:
         # utan terminal får processen inte bli kvar osynlig om inget fönster öppnas
         stop_when_closed(server, startup=120 if HEADLESS else None)
