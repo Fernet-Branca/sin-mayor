@@ -263,3 +263,22 @@ test('statskupp kräver torpeder och får följder', () => {
   assert.equal(s.opposition, null);
   assert.ok(s.heat > heat);
 });
+
+test('misslyckad kupp stänger även lokaler utan licens', () => {
+  const s = city();
+  put(s, 'casino');
+  put(s, 'chopshop');
+  day(s);
+  s.opposition = { since: s.day, tax: 10, ready: {} };
+  s.policies.casino = false;
+  let result = '';
+  for (let i = 0; i < 40 && result !== 'Kuppen misslyckades.'; i++) {
+    s.opposition ||= { since: s.day, tax: 10, ready: {} };
+    s.day += 200;
+    for (const b of s.buildings) b.closed = 0;
+    s.stats.thugs = 10;
+    result = P.coup(s);
+  }
+  assert.equal(result, 'Kuppen misslyckades.');
+  for (const type of ['casino', 'chopshop']) assert.ok(s.buildings.find((b) => b.type === type).closed >= 60, type);
+});

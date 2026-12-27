@@ -1,4 +1,5 @@
 // Grupper, opinion, val, stadsfullmäktige, oppositionstid och vallöften.
+import { isIllegal } from './sim.js';
 import { tr } from '../i18n.js';
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
 import { rand, pick, addNews } from './state.js';
@@ -297,7 +298,7 @@ export function coup(s) {
   s.approvalMod -= 15;
   s.dirty = Math.round(s.dirty * 0.5);
   for (const g of backers) { g.strength = Math.max(5, g.strength - 15); g.relation = clamp(g.relation - 25, -100, 100); }
-  for (const b of s.buildings) if (BUILDINGS[b.type].illegal) b.closed = Math.max(b.closed, 60);
+  for (const b of s.buildings) if (isIllegal(s, BUILDINGS[b.type])) b.closed = Math.max(b.closed, 60); // även det som saknar licens
   addNews(s, tr('🚨 Kuppen slogs ner. Polisen stormar dina lokaler.'));
   return tr('Kuppen misslyckades.');
 }
