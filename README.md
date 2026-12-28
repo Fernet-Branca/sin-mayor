@@ -28,6 +28,7 @@ Launchern hämtar senaste versionen från grenen `main` (som alltid ska innehål
 
 - Lokala ändringar skrivs aldrig över. Krockar de med en uppdatering startar du den lokala versionen.
 - Utan nätverk startar spelet som vanligt.
+- Kan spelet inte starta visas felet på laddningsskärmen, och det sparas i `launcher.log`.
 - Spelet stängs helt när du stänger spelfönstret. På Windows behövs inget terminalfönster; meddelanden hamnar i `launcher.log` i spelmappen.
 - En git-klon uppdateras med git. En nedladdad zip uppdateras direkt från GitHub.
 - Flaggor: `--no-update`, `--no-browser`, `--tab` (vanlig flik), `--port 9000`.
