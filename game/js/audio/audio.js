@@ -5,8 +5,7 @@ const DEFAULTS = { master: 0.8, music: 0.6, sfx: 0.8, ambience: 0.6, muted: fals
 
 export function createAudio({ context, settings } = {}) {
   let ctx = context || null;
-  let stored = {};
-  try { stored = JSON.parse(localStorage.getItem('sinmayor:audio')) || {}; } catch { /* saknas eller trasig */ }
+  const stored = typeof localStorage === 'undefined' ? {} : JSON.parse(localStorage.getItem('sinmayor:audio') || '{}');
   const cfg = { ...DEFAULTS, ...stored, ...settings };
   let out, buses, noise, reverb, ambient;
   let mood = null, wanted = 'menu', bar = 0, nextBar = 0, seed = 7, timer = null;

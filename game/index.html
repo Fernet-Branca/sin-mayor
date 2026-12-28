@@ -5,20 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sin Mayor</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>💋</text></svg>">
-<style>
-/* Ligger här så att laddningsskärmen syns direkt, före allt annat */
-#loading { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:20px; background:#140d22; color:#f1e9ff; font:14px/1.4 "Courier New", ui-monospace, monospace; text-align:center; }
-#loading h1 { margin:0; font-size:36px; color:#ff3ea5; text-shadow:0 0 18px #ff3ea5; }
-#loading .track { width:min(360px, 80vw); height:16px; border:3px solid #4a2f6e; background:#1f1533; }
-#loading i { display:block; height:100%; width:3%; background:#ff3ea5; box-shadow:0 0 12px #ff3ea5; transition:width .2s; }
-#loading p { margin:0; max-width:600px; white-space:pre-line; overflow-wrap:anywhere; }
-#loading .actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
-#loading.failed .track { display:none; }
-</style>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="loading"><h1>SIN MAYOR</h1><div class="track"><i></i></div><p>Laddar …</p><div class="actions"></div></div>
 <header id="top">
   <button id="menubtn" title="Meny (Esc)">☰</button>
   <div id="cash" class="chip"></div><div id="dirty" class="chip dirtych"></div><div id="pop" class="chip"></div>
@@ -62,6 +51,6 @@
 <div id="end" class="veil" hidden></div>
 <div id="menu" class="veil" hidden></div>
 <noscript>Spelet kräver JavaScript.</noscript>
-<script src="js/boot.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

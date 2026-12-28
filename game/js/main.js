@@ -7,7 +7,7 @@ import * as S from './sim/state.js';
 import { day, isIllegal } from './sim/sim.js';
 import { choose, choiceCost } from './sim/events.js';
 import { stars } from './sim/underworld.js';
-import { createRenderer, thumbnail, getAtlas } from './gfx/render.js';
+import { createRenderer, thumbnail } from './gfx/render.js';
 import { PANELS, esc, money, bar, mood, citizenCard } from './ui/panels.js';
 import * as store from './ui/storage.js';
 import { createAudio } from './audio/audio.js';
@@ -21,20 +21,14 @@ const $ = (sel) => document.querySelector(sel);
 const audio = createAudio();
 let seen = { news: null, event: null, chapter: 0, election: null, over: false };
 const view = $('#view');
-globalThis.boot?.step(60, 'Ritar pixelkonsten …', 'Drawing the pixel art …');
-await globalThis.boot?.paint();
-getAtlas();
-globalThis.boot?.step(85, 'Startar grafiken …', 'Starting the graphics …');
-await globalThis.boot?.paint();
 let renderer;
 try {
   renderer = createRenderer(view);
 } catch (err) {
-  throw new Error(tr`Grafiken kunde inte startas: ${err.message}`);
+  document.body.innerHTML = tr`<p style="padding:40px;font:16px monospace;color:#fff">Grafiken kunde inte startas: ${esc(err.message)}</p>`;
+  throw err;
 }
-// Trasiga inställningar får aldrig stoppa starten
-let gfxSettings = {};
-try { gfxSettings = JSON.parse(localStorage.getItem('sinmayor:gfx')) || {}; } catch { /* börja om med standardvärden */ }
+const gfxSettings = JSON.parse(localStorage.getItem('sinmayor:gfx') || '{}');
 const ui = { follow: false, plan: null, tool: null, hover: null, hoverError: null, overlay: '', paused: false, speed: 1, panel: null, menu: true, selected: null, selectedCitizen: null, category: 'infra', drag: null, quality: 'high', daytime: 'auto', weather: 'auto' };
 let game = S.newGame({ seed: 12345 });
 let started = false;
@@ -651,7 +645,6 @@ function watchSpeed(ms) {
   if (slow > 8) { hinted = true; toast(tr('Går det segt? Välj "Grafik: låg" nere till höger.')); }
 }
 function frame(now) {
-  requestAnimationFrame(frame); // först, så att ett fel inte fryser spelet för gott
   watchSpeed(now - last);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -690,10 +683,9 @@ function frame(now) {
     soundTimer = 0;
     audio.update({ ...renderer.soundscape(), menu: !started || ui.menu });
   }
+  requestAnimationFrame(frame);
 }
 
-globalThis.boot?.step(95, 'Bygger staden …', 'Building the city …');
-await globalThis.boot?.paint();
 for (const select of document.querySelectorAll('[data-gfx]')) {
   const value = gfxSettings[select.dataset.gfx];
   if (value) { ui[select.dataset.gfx] = value; select.value = value; }
@@ -704,14 +696,15 @@ setTool(null);
 if (window.innerWidth >= 1100 && window.innerHeight >= 700) renderer.zoomBy(1);
 muteButton();
 hud();
+// Launchern stänger sig själv när den här anslutningen försvinner, alltså när fönstret stängs
+store.serverInfo().then((inf) => { if (inf.server) new EventSource('/api/alive'); });
 const carried = sessionStorage.getItem(RESUME);
 if (carried) {
   sessionStorage.removeItem(RESUME);
-  try { adopt(S.deserialize(carried)); } catch (e) { globalThis.boot?.report(e); }
+  adopt(S.deserialize(carried));
 }
-await showMenu();
+showMenu();
 requestAnimationFrame(frame);
-globalThis.boot?.done();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { save('autosave', true); audio.suspend(); } else if (!audio.settings.muted) audio.resume();
 });

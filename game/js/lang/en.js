@@ -696,7 +696,7 @@ export const EN = {
   "<p class=\"dim\">Minns:<br>{}</p>": "<p class=\"dim\">Remembers:<br>{}</p>",
   "<h3>{} {}, {} år</h3><p>{} · {} · {}</p><p><i>{}</i></p>\n    <p>Bor: {}<br>Jobb: {}<br>Sparpengar: {}<br>Partner: {}</p>\n    <div class=\"stat\"><span>Om dig: {}</span>{}</div>\n    <div class=\"social\">{}</div>\n    <div class=\"stat\"><span>Lycka</span>{}</div>\n    {}\n    <div class=\"stat\"><span>Beroende</span>{}</div>\n    {}": "<h3>{} {}, {} years old</h3><p>{} · {} · {}</p><p><i>{}</i></p>\n<p>Lives: {}<br>Job: {}<br>Savings: {}<br>Partner: {}</p>\n<div class=\"stat\"><span>Opinion of you: {}</span>{}</div>\n<div class=\"social\">{}</div>\n<div class=\"stat\"><span>Happiness</span>{}</div>\n{}\n<div class=\"stat\"><span>Addiction</span>{}</div>\n{}",
   "Serverfel {}": "Server error {}",
-  "Grafiken kunde inte startas: {}": "Could not start the graphics: {}",
+  "<p style=\"padding:40px;font:16px monospace;color:#fff\">Grafiken kunde inte startas: {}</p>": "<p style=\"padding:40px;font:16px monospace;color:#fff\">Could not start the graphics: {}</p>",
   "🔒 {} inv.": "🔒 {} res.",
   "Bygg {} · drift {}/mån · {}×{}": "Build {} · upkeep {}/month · {}×{}",
   "{} bostäder": "{} homes",

@@ -52,33 +52,25 @@ jobs:
             if (-not $ok) { Get-Content prov/SinMayor/launcher.log -ErrorAction SilentlyContinue; exit 1 }
           }
           if (-not (Test-Path prov/SinMayor/saves)) { Write-Host "mappen saves saknas"; exit 1 }
-      - name: Provkör spelfönstret på svenska och engelska
+      - name: Provkör spelfönstret
         shell: pwsh
         run: |
-          foreach ($lang in @("sv", "en")) {
-            $env:SINMAYOR_LANG = $lang
-            Start-Process prov/SinMayor/SinMayor.exe -ArgumentList "--no-update --port 8767"
-            $ok = $false
-            foreach ($i in 1..90) {
-              Start-Sleep 1
-              $window = Get-Process SinMayor -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Sin Mayor" }
-              $log = Get-Content prov/SinMayor/launcher.log -Raw -ErrorAction SilentlyContinue
-              if ($window -and $log -match "Spelet laddat \($lang\)") { $ok = $true; break }
-              if ($log -match "Fel vid start") { break }
-            }
-            Write-Host "eget fönster med spelet laddat ($lang): $ok"
-            Write-Host (Get-Content prov/SinMayor/launcher.log -Raw -ErrorAction SilentlyContinue)
-            Write-Host "fönster: $([bool]$window)"
-            if (-not $ok -or $log -match "Fel i spelet") { exit 1 }
-            $window.CloseMainWindow() | Out-Null
-            $closed = $false
-            foreach ($i in 1..30) {
-              Start-Sleep 1
-              if (-not (Get-Process SinMayor -ErrorAction SilentlyContinue)) { $closed = $true; break }
-            }
-            if (-not $closed) { Write-Host "processen blev kvar"; exit 1 }
-            Write-Host "avslutades när fönstret stängdes"
+          Start-Process prov/SinMayor/SinMayor.exe -ArgumentList "--no-update --port 8767"
+          $ok = $false
+          foreach ($i in 1..90) {
+            Start-Sleep 1
+            try { $info = Invoke-RestMethod "http://127.0.0.1:8767/api/info" } catch { continue }
+            $window = Get-Process SinMayor -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Sin Mayor" }
+            if ($window -and $info.windows -ge 1) { $ok = $true; break }
           }
+          Write-Host "eget fönster med spelet laddat: $ok"
+          if (-not $ok) { Get-Content prov/SinMayor/launcher.log -ErrorAction SilentlyContinue; exit 1 }
+          $window.CloseMainWindow() | Out-Null
+          foreach ($i in 1..30) {
+            Start-Sleep 1
+            if (-not (Get-Process SinMayor -ErrorAction SilentlyContinue)) { Write-Host "avslutades när fönstret stängdes"; exit 0 }
+          }
+          Write-Host "processen blev kvar"; exit 1
       - name: Publicera
         shell: bash
         env:
