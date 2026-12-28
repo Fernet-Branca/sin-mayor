@@ -87,6 +87,7 @@ npm test   # kräver Node 20+, bara för testerna
 
 - Lagar röstas igenom av stadsfullmäktige: sex ledamöter och du. Ledamöterna kan bjudas på middag, mutas eller hotas.
 - Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen. Du röstar om borgmästarens förslag och kan fälla dem för att gynna dig själv, eller köpa stöd av gängen och ta makten med våld.
+- Utmanaren går till val på ett program utifrån hur din stad ser ut: avveckla kärnkraften, flytta soptippen från skolan, städa bort vuxennöjena med mera. Förlorar du genomför borgmästaren det, ett projekt i taget: river, ersätter, flyttar, bygger och drar vägar. Du får viss ersättning för lagliga verksamheter som rivs, och det som förbjudits får du inte bygglov för.
 - Vallöften ska hållas över tid, inte bara på en viss dag.
 
 ## Språk

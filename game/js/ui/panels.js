@@ -3,6 +3,7 @@ import { tr, locale } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
 import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
+import { PLATFORMS, platformNames, describePlan } from '../sim/government.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
 import { isIllegal } from '../sim/sim.js';
 import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
@@ -64,7 +65,10 @@ export const PANELS = {
       return tr`<div class="cols"><section><h3>Opinion</h3><p class="big">${Math.round(share)} % stöder dig</p>${bar(share, share >= 50 ? '#9dff6b' : '#ff5964')}
         <p>Val om <b>${left}</b> dagar. Du behöver 50 %.</p>${res}
         ${Object.entries(FACTIONS).map(([k, f]) => tr`<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
+        ${!s.opposition && s.election.program?.length && left <= 90 ? tr`<p class="neg">📣 ${RIVAL} går till val på: ${platformNames(s.election.program)}.</p>` : ''}
         ${s.opposition ? tr`<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
+          ${s.opposition.program?.length ? tr`<div class="card"><b>📜 Borgmästarens valprogram</b>${s.opposition.program.map((id) => `<small>• ${PLATFORMS[id].name}</small>`).join('')}
+            <small>${s.opposition.next ? tr`Nästa: ${describePlan(s, s.opposition.next.plan)} om ${s.opposition.next.day - s.day} dagar.` : tr('Nästa projekt presenteras snart.')}</small></div>` : ''}
           ${s.motion ? (() => {
     const def = MOTIONS[s.motion.id];
     const show = (dir) => { const t = motionTally(s, s.motion.id, dir); return `${t.passed ? tr('går igenom') : tr('fälls')} ${t.yes}–${t.no}`; };
@@ -231,7 +235,7 @@ export const PANELS = {
       <li>Alla byggnader behöver väg, ström och vatten.</li><li>Bostäder lockar folk. Folk vill ha jobb, mat, nöje, vård och trygghet.</li>
       <li>Olagliga verksamheter ger <b>svarta pengar</b>. Tvätta dem i biltvätt, casino, bank eller strippklubb.</li>
       <li>Droger produceras, säljs via langare och smugglas. De ger pengar, missbruk, brott och hetta.</li>
-      <li>Vinn valet varje år. Grupperna vill olika saker. Förlorar du hamnar du i opposition tills du vinner igen.</li>
+      <li>Vinn valet varje år. Grupperna vill olika saker. Förlorar du hamnar du i opposition tills du vinner igen. Då genomför borgmästaren sitt eget valprogram i staden: river, ersätter, flyttar och bygger.</li>
       <li>Lagar röstas igenom av stadsfullmäktige. Vallöften ska hållas över tid.</li>
       <li>Larm (bränder, rån, olyckor) löses med brandstation, polis och vård, eller med pengar.</li>
       <li>Värva en liga och planera kupper. Sköt om din boss och se upp för attentat.</li></ul></section></div>`,

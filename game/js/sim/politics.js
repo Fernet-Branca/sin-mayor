@@ -4,6 +4,7 @@ import { tr } from '../i18n.js';
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
 import { rand, pick, addNews } from './state.js';
 import { BUILDINGS } from '../data/buildings.js';
+import { takeOffice, governmentDay, platforms, platformNames } from './government.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -205,7 +206,7 @@ export const RIVAL_MOVES = {
   pressure: { name: tr('Muta borgmästaren'), dirty: 4000, desc: tr('Ändrar en lag. Kan slå tillbaka.') },
 };
 
-function loseOffice(s) {
+function loseOffice(s, program) {
   s.opposition = { since: s.day, tax: ownTax(s), ready: {} };
   s.taxRate = 14;
   for (const id of ['brothel', 'casino', 'weed', 'martial']) s.policies[id] = false;
@@ -214,12 +215,14 @@ function loseOffice(s) {
   s.coup = null;
   s.promises = [];
   addNews(s, tr`🪧 ${RIVAL} tar över. Skatten blir 14 %, licenserna dras in och utegångsförbud införs.`);
+  takeOffice(s, program); // efter licenserna, så att det nu olagliga räknas
 }
 
 function regainOffice(s) {
   s.taxRate = s.opposition.tax;
   s.opposition = null;
   s.motion = null;
+  for (const b of s.buildings) delete b.public; // stadens byggen blir dina att sköta
   for (const p of s.promises) Object.assign(p, { start: s.day, due: s.day + 300, held: 0, checked: 0 });
   addNews(s, tr('🏛️ Du är tillbaka vid makten.'));
 }
@@ -375,10 +378,16 @@ export function politicsDay(s) {
   s.approvalMod *= 0.993;
   for (const f in s.moodMod) s.moodMod[f] *= 0.993;
 
-  if (s.opposition) motionDay(s);
+  if (s.opposition) { motionDay(s); governmentDay(s); }
   else promiseDay(s); // utan makt kan inga löften hållas
 
-  if (s.election.day - s.day === 90) addNews(s, tr('🗳️ Valrörelsen börjar. 90 dagar kvar.'));
+  if (s.election.day - s.day === 90) {
+    addNews(s, tr('🗳️ Valrörelsen börjar. 90 dagar kvar.'));
+    if (!s.opposition) { // utmanaren lovar något utifrån hur staden ser ut
+      s.election.program = platforms(s);
+      if (s.election.program.length) addNews(s, tr`📣 ${RIVAL} går till val på: ${platformNames(s.election.program)}.`);
+    }
+  }
   if (s.day < s.election.day) return;
 
   let share = voteShare(s) + (rand(s) - 0.5) * 6;
@@ -395,6 +404,7 @@ export function politicsDay(s) {
   }
   share = clamp(share);
   const won = share >= 50 || s.citizens.length < 20;
+  const program = s.election.program; // det utmanaren lovade i valrörelsen
   s.election = { day: s.day + 360, campaign: 0, rigged: false, result: { share: Math.round(share), won, note, day: s.day } };
   if (won) {
     s.totals.electionsWon++;
@@ -402,7 +412,7 @@ export function politicsDay(s) {
     if (s.opposition) regainOffice(s);
   } else {
     addNews(s, tr`🗳️ Du förlorade valet med ${Math.round(share)} %. ${note}`);
-    if (!s.opposition) loseOffice(s);
+    if (!s.opposition) loseOffice(s, program);
     s.promises = [];
   }
   newCouncil(s);

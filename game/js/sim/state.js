@@ -109,6 +109,10 @@ export function canPlace(s, type, x, y, occ = occupancy(s)) {
   if (s.gameOver) return tr('Spelet är slut');
   if (s.mode !== 'sandbox' && maxPop(s) < def.unlock) return tr`Låses upp vid ${def.unlock} invånare`;
   if (def.unique && s.buildings.some((b) => b.type === type)) return tr('Kan bara byggas en gång');
+  const bans = s.opposition?.bans;
+  if (bans && (bans.types.includes(type) || bans.cats.includes(def.cat) || (bans.illegal && (def.license ? !s.policies[def.license] : def.illegal)))) {
+    return tr('Borgmästaren ger inget bygglov för det här.');
+  }
   for (let yy = y; yy < y + def.size; yy++) {
     for (let xx = x; xx < x + def.size; xx++) {
       if (!inside(xx, yy)) return tr('Utanför kartan');
@@ -149,10 +153,13 @@ export function place(s, type, x, y) {
   return null;
 }
 
+// Det borgmästaren byggt får du inte riva förrän du styr igen
+export const isPublic = (s, b) => !!(s.opposition && b.public);
+
 export function bulldoze(s, x, y) {
   if (!inside(x, y) || s.gameOver) return false;
   const b = occupancy(s)[idx(x, y)];
-  if (b) { removeBuilding(s, b); return true; }
+  if (b) { if (isPublic(s, b)) return false; removeBuilding(s, b); return true; }
   if (s.roads[idx(x, y)]) { s.roads[idx(x, y)] = 0; return true; }
   if (s.terrain[idx(x, y)] === TREE && s.cash >= 10) { s.cash -= 10; s.terrain[idx(x, y)] = GRASS; return true; }
   return false;

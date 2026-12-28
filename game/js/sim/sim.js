@@ -155,9 +155,10 @@ export function day(s) {
   for (const b of s.buildings) {
     const def = BUILDINGS[b.type];
     const lv = levelBoost(b);
-    money.upkeep += (def.upkeep * diff.upkeep * 1.15 * lv) / 30;
-    b.profit = -(def.upkeep * diff.upkeep * lv);
-    if (def.homes && b.residents) {
+    const city = !!(s.opposition && b.public); // borgmästaren står för driften och får intäkterna
+    if (!city) money.upkeep += (def.upkeep * diff.upkeep * 1.15 * lv) / 30;
+    b.profit = city ? 0 : -(def.upkeep * diff.upkeep * lv);
+    if (def.homes && b.residents && !city) {
       const rent = b.residents * def.rent * 9 * (s.rentLevel / 100) * (s.policies.rentcap ? 0.7 : 1) / 30;
       money.rent += rent;
       b.profit += rent * 30;
@@ -191,6 +192,7 @@ export function day(s) {
     if (def.income) earn += (def.income / 30) * b.eff * lv;
     let dirtyEarn = def.dirtyIncome ? (def.dirtyIncome / 30) * b.eff * lv : 0;
     if (isIllegal(s, def)) { dirtyEarn += earn * 1.25; earn = 0; }
+    if (city) earn = 0;
     money.sales += earn;
     dirtyDay += dirtyEarn;
     b.profit += (earn + dirtyEarn) * 30;

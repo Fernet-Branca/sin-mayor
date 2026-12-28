@@ -282,3 +282,74 @@ test('misslyckad kupp stänger även lokaler utan licens', () => {
   assert.equal(result, 'Kuppen misslyckades.');
   for (const type of ['casino', 'chopshop']) assert.ok(s.buildings.find((b) => b.type === type).closed >= 60, type);
 });
+
+const lose = (s) => {
+  s.approvalMod = -200;
+  s.election = { ...s.election, day: s.day + 1 };
+  while (s.citizens.length < 30) s.citizens.push(S.makeCitizen(s, 0));
+  day(s);
+  assert.ok(s.opposition);
+};
+const govern = (s, days) => {
+  for (let i = 0; i < days; i++) {
+    s.event = null; s.incidents = []; s.nextIncident = 1e9; s.election.day = s.day + 500;
+    day(s);
+  }
+};
+
+test('den nya borgmästaren avvecklar kärnkraften utan att släcka staden', () => {
+  const s = city();
+  for (let i = 0; i < 6; i++) put(s, 'house');
+  put(s, 'nuclear');
+  govern(s, 2);
+  lose(s);
+  assert.equal(s.opposition.program[0], 'energy');
+  assert.match(S.canPlace(s, 'nuclear', 1, 1), /bygglov|Upptaget|vatten/);
+  const cash = s.cash;
+  govern(s, 200);
+  assert.ok(!s.buildings.some((b) => b.type === 'nuclear'));
+  const solar = s.buildings.filter((b) => b.type === 'solar');
+  assert.ok(solar.length && solar.every((b) => b.public && S.hasRoad(s, b)));
+  assert.ok(s.stats.powerSupply >= s.stats.powerUse);
+  assert.ok(Number.isFinite(cash + s.cash));
+  assert.equal(S.bulldoze(s, solar[0].x, solar[0].y), false);
+});
+
+test('soptippen flyttas från skolan och får väg', () => {
+  const s = city();
+  put(s, 'house'); put(s, 'school');
+  const dump = put(s, 'dump');
+  const before = [dump.x, dump.y];
+  lose(s);
+  assert.ok(s.opposition.program.includes('dirty'));
+  govern(s, 150);
+  assert.ok(s.buildings.includes(dump));
+  assert.notDeepEqual([dump.x, dump.y], before);
+  assert.ok(S.hasRoad(s, dump));
+});
+
+test('utmanaren presenterar programmet i valrörelsen och borgmästarens byggen blir dina igen', () => {
+  const s = city();
+  put(s, 'house'); put(s, 'nuclear');
+  s.election.day = s.day + 91;
+  day(s);
+  assert.ok(s.election.program.includes('energy'));
+  lose(s);
+  govern(s, 150);
+  assert.ok(s.buildings.some((b) => b.public));
+  s.approvalMod = 500; s.election.day = s.day + 1;
+  day(s);
+  assert.equal(s.opposition, null);
+  assert.ok(!s.buildings.some((b) => b.public));
+});
+
+test('borgmästarens byggen får en ny väg när tomten ligger en bit bort', async () => {
+  const { roadTo } = await import('../game/js/sim/government.js');
+  const { BUILDINGS } = await import('../game/js/data/buildings.js');
+  const s = S.newGame({ seed: 4, mode: 'sandbox' });
+  s.terrain.fill(0);
+  s.roads.fill(0);
+  s.roads[S.idx(10, 10)] = 1;
+  const path = roadTo(s, BUILDINGS.house, 10, 14, S.occupancy(s));
+  assert.equal(path.length, 3);
+});

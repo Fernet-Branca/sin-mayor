@@ -168,7 +168,7 @@ function info() {
   const def = BUILDINGS[b.type];
   const people = game.citizens.filter((q) => q.home === b.id || q.job === b.id).slice(0, 6);
   const lv = b.level || 1;
-  const canUpgrade = def.homes || def.jobs || def.cap;
+  const canUpgrade = !S.isPublic(game, b) && (def.homes || def.jobs || def.cap);
   paint(tr`<button class="x" data-close>×</button><h3>${def.name}${lv > 1 ? tr` <small>nivå ${lv}</small>` : ''}</h3><p>${def.desc}</p>
     ${b.closed > 0 ? tr`<p class="neg">Stängt i ${b.closed} dagar.</p>` : ''}${!S.hasRoad(game, b) ? tr('<p class="neg">Saknar väg!</p>') : ''}
     ${isIllegal(game, def) ? tr('<p class="neg">Olaglig verksamhet</p>') : ''}
@@ -179,7 +179,7 @@ function info() {
     <button data-visit="${b.id}">🚶 Gå hit (bossen ${venue(game, b).verb})</button>
     ${def.homes ? `<button data-movein="${b.id}" ${game.boss.home === b.id ? 'disabled' : ''}>${game.boss.home === b.id ? tr('🏠 Här bor du') : tr('🏠 Flytta in')}</button>` : ''}
     ${canUpgrade && lv < S.MAX_LEVEL ? tr`<button data-upgrade="${b.id}" ${game.cash >= S.upgradeCost(b) ? '' : 'disabled'}>⬆ Uppgradera (${money(S.upgradeCost(b))})</button>` : ''}
-    <button data-demolish="${b.id}">🚜 Riv</button>`);
+    ${S.isPublic(game, b) ? tr('<p class="dim">Byggt av borgmästaren.</p>') : tr`<button data-demolish="${b.id}">🚜 Riv</button>`}`);
 }
 
 // ---------- Dialoger ----------
@@ -455,7 +455,12 @@ function checkHover() {
 
 function apply(tile, dragging) {
   if (!S.inside(tile.x, tile.y)) return;
-  if (ui.tool === 'bulldoze') { if (S.bulldoze(game, tile.x, tile.y)) { renderer.invalidate(); audio.play('demolish'); } return; }
+  if (ui.tool === 'bulldoze') {
+    const hit = S.occupancy(game)[S.idx(tile.x, tile.y)];
+    if (hit && S.isPublic(game, hit)) { if (!dragging) toast(tr('Det är stadens egendom.')); return; }
+    if (S.bulldoze(game, tile.x, tile.y)) { renderer.invalidate(); audio.play('demolish'); }
+    return;
+  }
   const err = S.place(game, ui.tool, tile.x, tile.y);
   if (!err) audio.play(ui.tool === 'road' ? 'road' : 'build');
   else if (!dragging) { toast(err); audio.play('error'); }
@@ -607,7 +612,7 @@ document.addEventListener('click', (e) => {
   else if (d.closepanel !== undefined) { ui.panel = null; renderPanel(); if (!started) showMenu(); }
   else if (d.close !== undefined) { ui.selected = ui.selectedCitizen = null; hud(); }
   else if (d.citizen) { ui.selected = null; ui.selectedCitizen = Number(d.citizen); if (d.closeafter !== undefined) { ui.panel = null; renderPanel(); } hud(); }
-  else if (d.demolish) { const b = game.buildings.find((q) => q.id === Number(d.demolish)); if (b && !game.gameOver) { S.removeBuilding(game, b); audio.play('demolish'); } ui.selected = null; renderer.invalidate(); hud(); }
+  else if (d.demolish) { const b = game.buildings.find((q) => q.id === Number(d.demolish)); if (b && !game.gameOver && !S.isPublic(game, b)) { S.removeBuilding(game, b); audio.play('demolish'); } ui.selected = null; renderer.invalidate(); hud(); }
   else if (d.act) {
     const fields = Object.fromEntries([...$('#modal').querySelectorAll('[data-field]')].map((f) => [f.dataset.field, f.value]));
     toast(PANELS[ui.panel].act(game, d.act, d.id, fields, ui));
