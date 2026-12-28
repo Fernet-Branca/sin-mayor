@@ -74,6 +74,21 @@ function setRoad(s, x, y) {
   s.roads[idx(x, y)] = 1;
 }
 
+// Två plånböcker. Vid makten är stadskassan din att använda; i opposition har du bara dina svarta pengar.
+export const funds = (s) => (s.opposition ? s.dirty : s.cash);
+export function pay(s, amount) { // negativt belopp = inkomst
+  if (s.opposition) s.dirty -= amount; else s.cash -= amount;
+}
+// Sådant som får betalas svart: svarta pengar först, resten ur kassan om den är din
+export const wallet = (s) => (s.opposition ? s.dirty : s.dirty + s.cash);
+export function payShady(s, amount) {
+  const black = s.opposition ? amount : Math.min(s.dirty, amount);
+  s.dirty -= black;
+  s.cash -= amount - black;
+}
+// Sådant bara en regering bygger
+const CITY_ONLY = ['cityhall', 'courthouse', 'statue', 'tower', 'police', 'swat', 'jail', 'fire', 'firehq'];
+
 export function occupancy(s) {
   const occ = new Array(SIZE * SIZE).fill(null);
   for (const b of s.buildings) {
@@ -99,8 +114,7 @@ export function buildCost(s, type) {
   const def = BUILDINGS[type];
   if (type === 'road') return def.cost;
   const firms = s.buildings.filter((b) => b.type === 'construction').length;
-  // i opposition vill stadshuset ha extra betalt för varje bygglov
-  return Math.round(def.cost * (1 - Math.min(0.24, firms * 0.06)) * (s.opposition ? 1.25 : 1));
+  return Math.round(def.cost * (1 - Math.min(0.24, firms * 0.06)));
 }
 
 // Returnerar null om det går att bygga, annars en förklaring.
@@ -109,9 +123,12 @@ export function canPlace(s, type, x, y, occ = occupancy(s)) {
   if (s.gameOver) return tr('Spelet är slut');
   if (s.mode !== 'sandbox' && maxPop(s) < def.unlock) return tr`Låses upp vid ${def.unlock} invånare`;
   if (def.unique && s.buildings.some((b) => b.type === type)) return tr('Kan bara byggas en gång');
-  const bans = s.opposition?.bans;
-  if (bans && (bans.types.includes(type) || bans.cats.includes(def.cat) || (bans.illegal && (def.license ? !s.policies[def.license] : def.illegal)))) {
-    return tr('Borgmästaren ger inget bygglov för det här.');
+  if (s.opposition) {
+    if (CITY_ONLY.includes(type)) return tr('Sådant bygger bara den som styr staden.');
+    // lagliga verksamheter kräver bygglov; det skumma frågar ingen om lov till
+    const bans = s.opposition.bans;
+    const lawful = def.license ? s.policies[def.license] : !def.illegal;
+    if (lawful && bans && (bans.types.includes(type) || bans.cats.includes(def.cat))) return tr('Borgmästaren ger inget bygglov för det här.');
   }
   for (let yy = y; yy < y + def.size; yy++) {
     for (let xx = x; xx < x + def.size; xx++) {
@@ -128,7 +145,7 @@ export function canPlace(s, type, x, y, occ = occupancy(s)) {
     }
     if (!near) return tr('Måste ligga vid vatten');
   }
-  if (s.cash < buildCost(s, type)) return tr('Inte råd');
+  if (funds(s) < buildCost(s, type)) return tr('Inte råd');
   return null;
 }
 
@@ -138,30 +155,30 @@ export function place(s, type, x, y) {
   if (type === 'road') {
     const i = idx(x, y);
     if (!inside(x, y) || s.roads[i] || s.terrain[i] === WATER || occupancy(s)[i]) return tr('Upptaget');
-    if (s.cash < BUILDINGS.road.cost) return tr('Inte råd');
-    s.cash -= BUILDINGS.road.cost;
+    if (funds(s) < BUILDINGS.road.cost) return tr('Inte råd');
+    pay(s, BUILDINGS.road.cost);
     s.roads[i] = 1;
     s.terrain[i] = GRASS;
     return null;
   }
   const err = canPlace(s, type, x, y);
   if (err) return err;
-  s.cash -= buildCost(s, type);
+  pay(s, buildCost(s, type));
   const def = BUILDINGS[type];
   for (let yy = y; yy < y + def.size; yy++) for (let xx = x; xx < x + def.size; xx++) s.terrain[idx(xx, yy)] = GRASS;
-  s.buildings.push({ id: s.nextId++, type, x, y, closed: 0, eff: 0, util: 0 });
+  s.buildings.push({ id: s.nextId++, type, x, y, closed: 0, eff: 0, util: 0, ...(s.opposition && { own: true }) });
   return null;
 }
 
-// Det borgmästaren byggt får du inte riva förrän du styr igen
-export const isPublic = (s, b) => !!(s.opposition && b.public);
+// I opposition tillhör allt staden utom det skumma och det du byggt för egna pengar
+export const isPublic = (s, b) => !!(s.opposition && !b.own);
 
 export function bulldoze(s, x, y) {
   if (!inside(x, y) || s.gameOver) return false;
   const b = occupancy(s)[idx(x, y)];
   if (b) { if (isPublic(s, b)) return false; removeBuilding(s, b); return true; }
-  if (s.roads[idx(x, y)]) { s.roads[idx(x, y)] = 0; return true; }
-  if (s.terrain[idx(x, y)] === TREE && s.cash >= 10) { s.cash -= 10; s.terrain[idx(x, y)] = GRASS; return true; }
+  if (s.roads[idx(x, y)]) { if (s.opposition) return false; s.roads[idx(x, y)] = 0; return true; }
+  if (s.terrain[idx(x, y)] === TREE && funds(s) >= 10) { pay(s, 10); s.terrain[idx(x, y)] = GRASS; return true; }
   return false;
 }
 
@@ -174,8 +191,9 @@ export function upgrade(s, b) {
   if (!(d.homes || d.jobs || d.cap)) return tr('Kan inte uppgraderas.');
   if ((b.level || 1) >= MAX_LEVEL) return tr('Redan på högsta nivån.');
   const cost = upgradeCost(b);
-  if (s.cash < cost) return tr('Inte råd.');
-  s.cash -= cost;
+  if (isPublic(s, b)) return tr('Det är stadens egendom.');
+  if (funds(s) < cost) return tr('Inte råd.');
+  pay(s, cost);
   b.level = (b.level || 1) + 1;
   return null;
 }

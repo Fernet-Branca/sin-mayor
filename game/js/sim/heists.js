@@ -1,7 +1,7 @@
 // Kuppmotorn: värva en liga, planera en stöt och fatta beslut medan den pågår.
 import { tr } from '../i18n.js';
 import { DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
-import { rand, pick, addNews } from './state.js';
+import { rand, pick, addNews, funds, pay, wallet, payShady } from './state.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -65,10 +65,8 @@ export function hire(s, id) {
   const r = s.recruits.find((q) => q.id === id);
   if (!r) return tr('Redan borta.');
   if (s.crew.length >= 8) return tr('Ligan är full (8).');
-  if (s.dirty + s.cash < r.hire) return tr('Inte råd.');
-  const black = Math.min(s.dirty, r.hire);
-  s.dirty -= black;
-  s.cash -= r.hire - black;
+  if (wallet(s) < r.hire) return tr('Inte råd.');
+  payShady(s, r.hire);
   s.recruits.splice(s.recruits.indexOf(r), 1);
   s.crew.push(r);
   return null;
@@ -84,8 +82,8 @@ export function bail(s, id) {
   const c = s.crew.find((q) => q.id === id);
   if (!c || c.status !== 'jail') return tr('Sitter inte inne.');
   const cost = 2000 + c.skill * 1500;
-  if (s.cash < cost) return tr`Borgen är $${cost}.`;
-  s.cash -= cost;
+  if (funds(s) < cost) return tr`Borgen är $${cost}.`;
+  pay(s, cost);
   c.status = 'ready';
   c.loyalty = clamp(c.loyalty + 15);
   return null;
@@ -124,10 +122,8 @@ export function startHeist(s, targetId, approach, gear = []) {
   const { team, missing } = lineup(s, targetId);
   if (missing.length) return tr`Saknar: ${missing.map((r) => ROLES[r].name).join(', ')}.`;
   const cost = heistCost(targetId, gear);
-  if (s.dirty + s.cash < cost) return tr('Inte råd.');
-  const black = Math.min(s.dirty, cost);
-  s.dirty -= black;
-  s.cash -= cost - black;
+  if (wallet(s) < cost) return tr('Inte råd.');
+  payShady(s, cost);
   for (const c of team) c.status = 'job';
   const prep = TARGETS[targetId].prep;
   s.heist = { target: targetId, approach, gear: [...gear], crew: team.map((c) => c.id), odds: chance(s, team, targetId, approach, gear), take: APPROACHES[approach].take, extraHeat: 0, start: s.day, phase: 0, next: s.day + prep, end: s.day + prep + 12, decision: null, used: [] };
@@ -194,7 +190,7 @@ export function heistsDay(s) {
   if (s.day % 30 === 0) {
     for (const c of [...s.crew]) {
       if (s.dirty >= c.wage) s.dirty -= c.wage;
-      else if (s.cash >= c.wage * 2) s.cash -= c.wage * 2;
+      else if (!s.opposition && s.cash >= c.wage * 2) s.cash -= c.wage * 2;
       else c.loyalty -= 20;
       if (c.loyalty <= 10 && c.status === 'ready') { s.crew.splice(s.crew.indexOf(c), 1); s.heat = clamp(s.heat + 10); addNews(s, tr`🐀 ${c.name} hoppade av och pratade med polisen.`); }
     }

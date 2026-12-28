@@ -2,7 +2,7 @@
 import { isIllegal } from './sim.js';
 import { tr } from '../i18n.js';
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
-import { rand, pick, addNews } from './state.js';
+import { rand, pick, addNews, funds, pay } from './state.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { inaugurate, governmentDay, issueLikes, motionDef, draftMotion } from './government.js';
 import { PROMISES, promiseDef, campaign, campaignStart, rivalCampaign, rivalPledges, CAMPAIGN_DAYS } from './campaign.js';
@@ -51,7 +51,7 @@ export function voteShare(s, faction) {
   }
   let yes = 0;
   for (const c of voters) {
-    const base = s.opposition ? 31 + (60 - c.happy) * 0.3 : c.happy * 0.6;
+    const base = s.opposition ? 31 + (60 - c.happy) * 0.3 + Math.min(12, (s.stats?.crime || 0) * 0.3) : c.happy * 0.6;
     const score = base + views[c.faction] * 0.4 + s.approvalMod + s.election.campaign + media * 0.6
       + (s.election.sway?.[c.faction] || 0);
     // Mjuk sannolikhet i stället för hård gräns
@@ -121,8 +121,8 @@ export function lobby(s, memberId, action) {
   if (!m) return tr('Det går inte just nu.');
   if (action === 'dinner') {
     if (s.day - m.dined < 30) return tr`${m.name} har redan ätit på din nota den här månaden.`;
-    if (s.cash < LOBBY.dinner.cash) return tr('Inte råd.');
-    s.cash -= LOBBY.dinner.cash;
+    if (funds(s) < LOBBY.dinner.cash) return tr('Inte råd.');
+    pay(s, LOBBY.dinner.cash);
     m.dined = s.day;
     m.relation = clamp(m.relation + 15, -100, 100);
     return tr`${m.name} tackar för maten.`;
@@ -198,6 +198,7 @@ export const RIVAL = tr('Borgmästare Gunilla Strömsten');
 export const RIVAL_MOVES = {
   charity: { name: tr('Skänk till staden'), cash: 3000, desc: tr('+6 i stöd, klingar av med tiden.') },
   smear: { name: tr('Smutskasta borgmästaren'), dirty: 2000, desc: tr('+5 i stöd. Kan slå tillbaka.') },
+  riot: { name: tr('Hetsa till bråk'), dirty: 1500, thugs: 5, desc: tr('Kräver 5 torpeder. Folk blir missnöjda med borgmästaren. Kan slå tillbaka.') },
   pressure: { name: tr('Muta borgmästaren'), dirty: 4000, desc: tr('Ändrar en lag. Kan slå tillbaka.') },
 };
 
@@ -214,7 +215,8 @@ function regainOffice(s) {
   s.taxRate = s.opposition.tax;
   s.opposition = null;
   s.motion = null;
-  for (const b of s.buildings) delete b.public; // stadens byggen blir dina att sköta
+  for (const b of s.buildings) delete b.own; // vid makten är hela staden din igen, i det skick den lämnats
+  s.brokeDays = 0;
   for (const p of s.promises) Object.assign(p, { start: s.day, due: s.day + 300, held: 0, checked: 0 });
   addNews(s, tr('🏛️ Du är tillbaka vid makten.'));
 }
@@ -225,10 +227,9 @@ export function rivalMove(s, action, law) {
   if (!o || !move) return tr('Det går inte just nu.');
   if ((o.ready[action] || 0) > s.day) return tr`Vänta ${o.ready[action] - s.day} dagar till.`;
   if (action === 'pressure' && (!POLICIES[law] || POLICIES[law].secret)) return tr('Välj en lag.');
-  if (move.cash && s.cash < move.cash) return tr('Inte råd.');
-  if (move.dirty && s.dirty < move.dirty) return tr('Inte nog med svarta pengar.');
-  s.cash -= move.cash || 0;
-  s.dirty -= move.dirty || 0;
+  if (s.dirty < (move.dirty || 0) + (move.cash || 0)) return tr('Inte nog med svarta pengar.');
+  if (move.thugs && (s.stats?.thugs || 0) < move.thugs) return tr`Kräver ${move.thugs} torpeder.`;
+  s.dirty -= (move.dirty || 0) + (move.cash || 0); // i opposition finns bara svarta pengar
   o.ready[action] = s.day + 45;
   if (action === 'charity') { s.approvalMod += 6; return tr('Folket minns vem som betalade.'); }
   if (rand(s) < 0.25) {
@@ -236,6 +237,13 @@ export function rivalMove(s, action, law) {
     s.heat = clamp(s.heat + 10);
     addNews(s, tr('🚨 Ditt fula spel mot borgmästaren avslöjas.'));
     return tr('Det slog tillbaka!');
+  }
+  if (action === 'riot') {
+    for (const c of s.citizens) c.happy = Math.max(0, c.happy - 8);
+    s.approvalMod += 4;
+    s.heat = clamp(s.heat + 8);
+    addNews(s, tr`🔥 Bråk på gatorna. Folk skyller på ${RIVAL}.`);
+    return tr('Staden kokar.');
   }
   if (action === 'smear') { s.approvalMod += 5; return tr('Rubrikerna är saftiga.'); }
   s.policies[law] = !s.policies[law];

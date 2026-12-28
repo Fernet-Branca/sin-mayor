@@ -2,7 +2,7 @@
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { EVENTS } from '../data/events.js';
-import { rand, pick, addNews, removeBuilding } from './state.js';
+import { rand, pick, addNews, removeBuilding, pay } from './state.js';
 import { spawnIncident } from './incidents.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -23,14 +23,15 @@ export function choiceCost(s, choice) {
   return { cash: choice.cashFn ? choice.cashFn(s) : choice.cash || 0, dirty: choice.dirty || 0 };
 }
 
+export const affordable = (s, cost) => (s.opposition ? s.dirty >= cost.cash + cost.dirty : (!cost.cash || s.cash >= cost.cash) && (!cost.dirty || s.dirty >= cost.dirty));
+
 export function choose(s, i) {
   const ev = EVENTS[s.event];
   if (!ev) { s.event = null; return null; }
   const ch = ev.choices[i];
   const cost = choiceCost(s, ch);
-  if (cost.cash && s.cash < cost.cash) return tr('Inte råd.');
-  if (cost.dirty && s.dirty < cost.dirty) return tr('Inte nog med svarta pengar.');
-  s.cash -= cost.cash;
+  if (!affordable(s, cost)) return cost.dirty || s.opposition ? tr('Inte nog med svarta pengar.') : tr('Inte råd.');
+  pay(s, cost.cash);
   s.dirty -= cost.dirty;
   s.seenEvents[s.event] = s.day;
   s.event = null;
@@ -49,7 +50,7 @@ function api(s) {
     mood: (f, v) => { s.moodMod[f] = (s.moodMod[f] || 0) + v; },
     relation: (id, v) => { const g = s.gangs.find((q) => q.id === id); g.relation = clamp(g.relation + v, -100, 100); },
     dirtyGain: (v) => { s.dirty += v; s.totals.dirtyEarned += v; },
-    cashGain: (v) => { s.cash += v; },
+    cashGain: (v) => pay(s, -v),
     setTax: (v) => { if (!s.opposition) s.taxRate = v; },
     tourismBoost: (factor, days) => s.tourismMods.push({ factor, until: s.day + days }),
     sick: (share) => { for (const c of s.citizens) if (rand(s) < share) c.health = Math.max(5, c.health - 45); },

@@ -1,7 +1,7 @@
 // Bossen: din egen figur med hem, behov, relationer och fiender.
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { SIZE, idx, inside, rand, addNews, CENTER, hasRoad, levelBoost } from './state.js';
+import { SIZE, idx, inside, rand, addNews, CENTER, hasRoad, levelBoost, funds, pay, wallet, payShady } from './state.js';
 import { fill, remember } from './people.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -100,7 +100,7 @@ function arrive(s) {
   b.goal = 0;
   if (!building) return;
   const v = venue(s, building);
-  if (v.cost) s.cash -= v.cost;
+  if (v.cost) pay(s, v.cost);
   for (const [k, n] of Object.entries(v.gain)) b[k] = clamp(b[k] + n);
   b.inside = building.id;
   b.busyUntil = s.day + (building.id === b.home ? 4 : 2);
@@ -138,10 +138,8 @@ export function setHome(s, building) {
 export function protect(s, kind) {
   const p = PROTECTION[kind], key = kind === 'guard' ? 'guards' : kind;
   if (s.boss[key] >= p.max) return tr('Du har redan det.');
-  if (s.dirty + s.cash < p.cost) return tr('Inte råd.');
-  const black = Math.min(s.dirty, p.cost);
-  s.dirty -= black;
-  s.cash -= p.cost - black;
+  if (wallet(s) < p.cost) return tr('Inte råd.');
+  payShady(s, p.cost);
   s.boss[key]++;
   return null;
 }
@@ -162,13 +160,13 @@ export function interact(s, citizenId, action) {
   fill(c);
   if ((c.talked ?? -9) >= s.day) return tr`${c.name} har fått nog av dig för idag.`;
   if (a.need && c.rel < a.need) return tr`${c.name} litar inte tillräckligt på dig (${a.need} krävs).`;
-  if (a.cost && s.cash < a.cost) return tr('Inte råd.');
+  if (a.cost && funds(s) < a.cost) return tr('Inte råd.');
   if (action === 'recruit' && s.crew.some((m) => m.cid === c.id)) return tr`${c.name} är redan med i ligan.`;
   if (action === 'guard' && c.guard) return tr`${c.name} vaktar redan din rygg.`;
   if (action === 'recruit' && s.crew.length >= 8) return tr('Ligan är full.');
   if (action === 'guard' && b.guards >= PROTECTION.guard.max) return tr('Du har nog med livvakter.');
   c.talked = s.day;
-  if (a.cost) s.cash -= a.cost;
+  if (a.cost) pay(s, a.cost);
   for (const k of ['social', 'fun', 'respect']) if (a[k]) b[k] = clamp(b[k] + a[k]);
   if (action === 'recruit') {
     const role = ['driver', 'muscle', 'hacker', 'blaster', 'insider', 'cracker'][c.id % 6];
@@ -241,8 +239,8 @@ function die(s) {
   const b = s.boss;
   const hospital = s.buildings.find((q) => ['hospital', 'clinic'].includes(q.type) && q.closed <= 0);
   if (hospital) {
-    const bill = Math.round(Math.min(15000, Math.max(2000, s.cash * 0.2)));
-    s.cash -= bill;
+    const bill = Math.round(Math.min(15000, Math.max(2000, funds(s) * 0.2)));
+    pay(s, Math.min(bill, s.opposition ? s.dirty : bill));
     b.health = 30; b.inside = hospital.id; b.busyUntil = s.day + 20; b.path = [];
     addNews(s, tr`🚑 ${b.name} vaknar upp på ${BUILDINGS[hospital.type].name}. Notan: $${bill}.`);
     return tr('Du var nära döden. Läkarna räddade dig.');
@@ -290,7 +288,7 @@ export function bossDay(s) {
   if (b.guards && s.day % 30 === 0) {
     const wage = b.guards * PROTECTION.guard.wage;
     if (s.dirty >= wage) s.dirty -= wage;
-    else if (s.cash >= wage) s.cash -= wage;
+    else if (!s.opposition && s.cash >= wage) s.cash -= wage;
     else { b.guards = 0; addNews(s, tr('🚨 Livvakterna fick ingen lön och gick.')); }
   }
   if (b.auto && !b.path.length && !b.inside && !b.danger) autopilot(s);

@@ -311,7 +311,7 @@ test('den nya borgmästaren avvecklar kärnkraften utan att släcka staden', () 
   govern(s, 200);
   assert.ok(!s.buildings.some((b) => b.type === 'nuclear'));
   const solar = s.buildings.filter((b) => b.type === 'solar');
-  assert.ok(solar.length && solar.every((b) => b.public && S.hasRoad(s, b)));
+  assert.ok(solar.length && solar.every((b) => !b.own && S.hasRoad(s, b)));
   assert.ok(s.stats.powerSupply >= s.stats.powerUse);
   assert.ok(Number.isFinite(cash + s.cash));
   assert.equal(S.bulldoze(s, solar[0].x, solar[0].y), false);
@@ -330,19 +330,12 @@ test('soptippen flyttas från skolan och får väg', () => {
   assert.ok(S.hasRoad(s, dump));
 });
 
-test('utmanaren presenterar programmet i valrörelsen och borgmästarens byggen blir dina igen', () => {
+test('utmanaren presenterar programmet i valrörelsen', () => {
   const s = city();
   put(s, 'house'); put(s, 'nuclear');
   s.election.day = s.day + 91;
   day(s);
   assert.ok(s.election.program.includes('nuclear'));
-  lose(s);
-  govern(s, 150);
-  assert.ok(s.buildings.some((b) => b.public));
-  s.approvalMod = 500; s.election.day = s.day + 1;
-  day(s);
-  assert.equal(s.opposition, null);
-  assert.ok(!s.buildings.some((b) => b.public));
 });
 
 test('borgmästarens byggen får en ny väg när tomten ligger en bit bort', async () => {
@@ -418,13 +411,52 @@ test('maktskiftet och förslagen beror på vilka som bor i staden', async () => 
   assert.notDeepEqual(moral.motions.sort(), workers.motions.sort());
 });
 
-test('borgmästaren kan inte bygga för pengar som inte finns', () => {
+test('stadskassan och lånen följer med makten, du har bara svarta pengar', () => {
   const s = city();
-  put(s, 'house'); put(s, 'nuclear');
+  put(s, 'house'); const diner = put(s, 'diner'); const den = put(s, 'dealer');
   govern(s, 2);
+  s.cash = 12345; s.loan = 10000; s.dirty = 5000;
   lose(s);
-  s.opposition.budget = -1e6;
-  govern(s, 100);
-  assert.ok(s.buildings.some((b) => b.type === 'nuclear'));
-  assert.ok(!s.buildings.some((b) => b.public));
+  assert.equal(s.cash > 0 && s.loan >= 0, true);
+  assert.equal(S.isPublic(s, diner), true);
+  assert.equal(S.isPublic(s, den), false);
+  assert.equal(S.bulldoze(s, diner.x, diner.y), false);
+  const cash = s.cash, black = s.dirty;
+  const shop = put(s, 'grocery');
+  assert.ok(shop.own && s.cash === cash && s.dirty < black);
+  assert.match(S.canPlace(s, 'police', 1, 1), /styr staden/);
+  s.approvalMod = 500; s.election.day = s.day + 1;
+  day(s);
+  assert.equal(s.opposition, null);
+  assert.ok(!s.buildings.some((b) => b.own));
+});
+
+test('en rik stad ger borgmästaren fart, en skuldsatt måste låna och sälja av', () => {
+  const run = (cash, loan) => {
+    const s = city();
+    for (const t of ['house', 'house', 'school', 'clinic', 'diner']) put(s, t);
+    govern(s, 2);
+    lose(s);
+    s.cash = cash; s.loan = loan;
+    const before = s.buildings.length;
+    govern(s, 120);
+    return { s, built: s.news.filter((n) => /🏗/.test(n.text)).length, before };
+  };
+  const rich = run(3e6, 0), poor = run(-4000, 0), broke = run(-50000, 30000);
+  assert.ok(rich.built > poor.built + 5, `${rich.built} ${poor.built}`);
+  assert.ok(rich.s.cash < 3e6);
+  assert.ok(poor.s.loan > 0);
+  assert.ok(broke.s.news.some((n) => /säljer av|Skatten höjs/.test(n.text)));
+  assert.equal(broke.s.gameOver, undefined || broke.s.gameOver);
+  assert.ok(!broke.s.gameOver);
+});
+
+test('utan en krona går det alltid att börja om med småfix', async () => {
+  const U = await import('../game/js/sim/underworld.js');
+  const s = city();
+  s.opposition = { since: 0, tax: 10, ready: {} };
+  s.dirty = 0; s.cash = 1e6;
+  for (let i = 0; i < 20 && !s.dirty; i++) { s.day += 11; U.runOp(s, 'hustle'); }
+  assert.ok(s.dirty > 0);
+  assert.match(S.canPlace(s, 'grocery', 1, 1), /råd|Upptaget|vatten/);
 });

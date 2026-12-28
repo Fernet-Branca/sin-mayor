@@ -149,18 +149,22 @@ export function day(s) {
 
   // --- Produktion och försäljning (belopp per dag) ---
   const money = { rent: 0, tax: 0, sales: 0, other: 0, export: 0, upkeep: 0, imports: 0, policy: 0, loan: 0 };
+  let myCost = 0; // vad dina egna verksamheter kostar när du sitter i opposition
   let dirtyDay = 0, launderCap = 0, thugs = 2, media = 0, rehab = 0, exportCap = 0, smuggleCap = 0, dealers = 0, weedDealers = 0;
   const made = { food: 0, goods: 0, booze: 0, weed: 0, pills: 0, dust: 0 };
   const boost = s.policies.subsidy ? 1.15 : 1;
   for (const b of s.buildings) {
     const def = BUILDINGS[b.type];
     const lv = levelBoost(b);
-    const city = !!(s.opposition && b.public); // borgmästaren står för driften och får intäkterna
-    if (!city) money.upkeep += (def.upkeep * diff.upkeep * 1.15 * lv) / 30;
-    b.profit = city ? 0 : -(def.upkeep * diff.upkeep * lv);
-    if (def.homes && b.residents && !city) {
+    // det som blir olagligt går under jorden, och är ditt
+    if (s.opposition && isIllegal(s, def)) b.own = true;
+    const mine = !!(s.opposition && b.own); // allt annat drivs av stadskassan
+    const running = (def.upkeep * diff.upkeep * 1.15 * lv) / 30;
+    if (mine) myCost += running; else money.upkeep += running;
+    b.profit = -(def.upkeep * diff.upkeep * lv);
+    if (def.homes && b.residents) {
       const rent = b.residents * def.rent * 9 * (s.rentLevel / 100) * (s.policies.rentcap ? 0.7 : 1) / 30;
-      money.rent += rent;
+      if (mine) dirtyDay += rent; else money.rent += rent;
       b.profit += rent * 30;
     }
     if (!b.eff) { b.util = 0; continue; }
@@ -183,7 +187,7 @@ export function day(s) {
       s.res[r] -= own;
       inputCost += (need - own) * RESOURCES[r].import;
     }
-    money.imports += inputCost;
+    if (mine) myCost += inputCost; else money.imports += inputCost;
     b.profit -= inputCost * 30;
     for (const [r, amt] of Object.entries(def.produces || {})) made[r] += amt * b.eff * lv * (RESOURCES[r].legal ? boost : 1);
 
@@ -192,7 +196,7 @@ export function day(s) {
     if (def.income) earn += (def.income / 30) * b.eff * lv;
     let dirtyEarn = def.dirtyIncome ? (def.dirtyIncome / 30) * b.eff * lv : 0;
     if (isIllegal(s, def)) { dirtyEarn += earn * 1.25; earn = 0; }
-    if (city) earn = 0;
+    if (mine) { dirtyEarn += earn; earn = 0; }
     money.sales += earn;
     dirtyDay += dirtyEarn;
     b.profit += (earn + dirtyEarn) * 30;
@@ -220,7 +224,7 @@ export function day(s) {
     s.res[r] -= amount;
     drugsSold += amount;
     const value = amount * RESOURCES[r].street;
-    if (r === 'weed' && s.policies.weed) money.sales += value * 0.8; else dirtyDay += value;
+    if (r === 'weed' && s.policies.weed && !s.opposition) money.sales += value * 0.8; else dirtyDay += value;
     return amount;
   };
   let street = dealers;
@@ -243,14 +247,12 @@ export function day(s) {
     if (!c.job) continue;
     employed++;
     const wage = c.edu >= 50 ? 100 : 65;
-    const tax = (wage * s.taxRate) / 100 / 30 * 2; // skatten går till den som styr
-    if (s.opposition) s.opposition.budget = (s.opposition.budget || 0) + tax;
-    else money.tax += tax;
+    money.tax += (wage * s.taxRate) / 100 / 30 * 2;
     c.money = Math.min(5000, c.money + wage / 30);
   }
   for (const [id, pol] of Object.entries(POLICIES)) {
     if (!s.policies[id]) continue;
-    if (!s.opposition) money.policy += (pol.cost + (pol.perCap || 0) * pop) / 30;
+    money.policy += (pol.cost + (pol.perCap || 0) * pop) / 30;
     if (pol.dirtyCost) {
       const c = pol.dirtyCost / 30;
       if (s.dirty >= c) s.dirty -= c;
@@ -262,7 +264,14 @@ export function day(s) {
   // --- Svarta pengar och tvätt ---
   s.dirty += dirtyDay;
   s.totals.dirtyEarned += dirtyDay;
-  const washed = Math.min(s.dirty, launderCap / 8);
+  // Utan makten går dina svarta pengar inte att tvätta in i stadskassan
+  s.dirty -= myCost;
+  if (s.dirty < 0) {
+    s.dirty = 0;
+    for (const b of s.buildings) if (b.own && BUILDINGS[b.type].jobs) b.closed = Math.max(b.closed, 3);
+    if (s.day % 30 === 0) addNews(s, tr('💸 Du har inte råd att hålla dina lokaler öppna.'));
+  }
+  const washed = s.opposition ? 0 : Math.min(s.dirty, launderCap / 8);
   s.dirty -= washed;
   s.totals.laundered += washed;
   money.other = washed * 0.85;
@@ -360,7 +369,7 @@ export function day(s) {
   }
   const monthly = Object.fromEntries(Object.entries(money).map(([k, v]) => [k, v * 30]));
   s.stats = {
-    money: monthly, profit: (income - expense) * 30, dirtyFlow: (dirtyDay - washed) * 30, dirtyIn: dirtyDay * 30,
+    money: monthly, profit: (income - expense) * 30, dirtyFlow: (dirtyDay - myCost - washed) * 30, dirtyIn: dirtyDay * 30,
     powerSupply: p.supply, powerUse: p.use, water: p.water, dirtiness, jobs, employed, unemployment, homeless,
     tourists, happiness, crime: s.citizens.length ? crimeSum / Math.max(1, pop) : 0, addicts, thugs: Math.round(thugs),
     media, sat, demand, supply, mood, count, launderCap: (launderCap / 8) * 30,
@@ -384,7 +393,7 @@ export function day(s) {
 }
 
 function checkGoals(s) {
-  if (s.mode !== 'campaign' || s.won) return;
+  if (s.mode !== 'campaign' || s.won || s.opposition) return;
   const ch = CHAPTERS[s.chapter];
   if (!ch || !ch.goals.every((g) => g.now(s) >= g.target)) return;
   s.cash += ch.reward;
@@ -394,6 +403,7 @@ function checkGoals(s) {
 }
 
 function checkDefeat(s) {
+  if (s.opposition) { s.brokeDays = 0; return; } // stadens skulder är borgmästarens bekymmer
   s.brokeDays = s.cash < 0 ? s.brokeDays + 1 : 0;
   if (s.brokeDays === 1) addNews(s, tr('⚠️ Kassan är tom! Du har 120 dagar på dig.'));
   if (s.mode === 'sandbox') return;

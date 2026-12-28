@@ -1,7 +1,7 @@
 // Valkampanjen, de sista 90 dagarna före varje val: tal, löften, angrepp på motståndaren och kampanjarbete.
 import { tr } from '../i18n.js';
 import { FACTIONS } from '../data/content.js';
-import { rand, addNews } from './state.js';
+import { rand, addNews, funds, pay } from './state.js';
 import { issues, issueTitle, issueLikes, issueBan, severity, platforms, platformNames, takeOffice } from './government.js';
 
 export const CAMPAIGN_DAYS = 90;
@@ -52,9 +52,9 @@ export function promiseChoices(s) {
 export function campaignStart(s, rival) {
   addNews(s, tr('🗳️ Valrörelsen börjar. 90 dagar kvar.'));
   if (s.opposition) { // den sittande borgmästaren går till omval på det som behövs nu
-    const { next, wait, budget, saving } = s.opposition;
+    const { next, wait, saving } = s.opposition;
     takeOffice(s, platforms(s));
-    Object.assign(s.opposition, { next, wait, budget, saving });
+    Object.assign(s.opposition, { next, wait, saving });
     return;
   }
   s.election.program = platforms(s);
@@ -124,9 +124,9 @@ export function campaign(s, action, arg, praise) {
   if (waitDays(s, action)) return tr`Vänta ${waitDays(s, action)} dagar till.`;
   if (action === 'broadcast' && !s.stats?.media) return tr('Du behöver en tidning, radio eller TV-station.');
   const { cash = 0, dirty = 0 } = COSTS[action](s);
-  if (s.cash < cash) return tr('Inte råd.');
-  if (s.dirty < dirty) return tr('Inte nog med svarta pengar.');
-  s.cash -= cash;
+  if (s.dirty < dirty + (s.opposition ? cash : 0)) return tr('Inte nog med svarta pengar.');
+  if (funds(s) < cash) return tr('Inte råd.');
+  pay(s, cash);
   s.dirty -= dirty;
   if (EVERY[action]) e.ready[action] = s.day + EVERY[action];
   else if (action !== 'rig') e.done[action] = true;

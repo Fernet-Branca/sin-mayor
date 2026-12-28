@@ -2,13 +2,15 @@
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { GANGS, DIFFICULTIES } from '../data/content.js';
-import { idx, rand, pick, addNews, removeBuilding } from './state.js';
+import { idx, rand, pick, addNews, removeBuilding, wallet, payShady } from './state.js';
 import { isIllegal } from './sim.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 export const stars = (s) => Math.min(5, Math.floor(s.heat / 18));
 
 export const OPS = {
+  // finns alltid, så att ingen blir stående utan en krona
+  hustle: { name: tr('Småfix på gatan'), desc: tr('Fickstölder, falska klockor, hatt och tre kort. Lite pengar, liten risk.'), thugs: 0, cost: 0, base: 0.9, reward: [150, 600], heat: 3, fail: 4, cool: 10 },
   heist: { name: tr('Råna värdetransporten'), desc: tr('Stora pengar, stor uppmärksamhet.'), thugs: 10, cost: 500, base: 0.45, reward: [6000, 14000], heat: 22, fail: 30, cool: 90 },
   shipment: { name: tr('Smuggla in en last'), desc: tr('Säkrare affär från hamnen.'), thugs: 5, cost: 1000, base: 0.7, reward: [2000, 4500], heat: 8, fail: 15, cool: 40 },
   extort: { name: tr('Beskyddarpengar'), desc: tr('Butikerna betalar. Invånarna gillar det inte.'), thugs: 4, cost: 0, base: 0.85, reward: [800, 2500], heat: 6, fail: 10, cool: 30, mood: -6 },
@@ -21,10 +23,8 @@ export function runOp(s, id) {
   const op = OPS[id];
   if ((s.opsReady[id] || 0) > s.day) return { ok: false, msg: tr`Gänget ligger lågt i ${s.opsReady[id] - s.day} dagar till.` };
   if ((s.stats?.thugs || 0) < op.thugs) return { ok: false, msg: tr`Kräver ${op.thugs} torpeder (boxningsklubb, gänghögkvarter, villa).` };
-  if (s.dirty + s.cash < op.cost) return { ok: false, msg: tr('Inte råd med förberedelserna.') };
-  const paidDirty = Math.min(s.dirty, op.cost);
-  s.dirty -= paidDirty;
-  s.cash -= op.cost - paidDirty;
+  if (wallet(s) < op.cost) return { ok: false, msg: tr('Inte råd med förberedelserna.') };
+  payShady(s, op.cost);
   s.opsReady[id] = s.day + op.cool;
   if (op.mood) s.moodMod.workers = (s.moodMod.workers || 0) + op.mood;
   if (rand(s) < opChance(s, op)) {
@@ -48,7 +48,7 @@ export function gangAction(s, gangId, action) {
   if (action === 'pay') {
     const cost = Math.round(500 + g.strength * 25);
     if (s.dirty >= cost) s.dirty -= cost;
-    else if (s.cash >= cost) s.cash -= cost;
+    else if (!s.opposition && s.cash >= cost) s.cash -= cost;
     else return tr('Inte råd.');
     g.relation = clamp(g.relation + 20, -100, 100);
     g.strength += 3;

@@ -5,7 +5,7 @@ import { DIFFICULTIES, CHAPTERS } from './data/content.js';
 import { EVENTS } from './data/events.js';
 import * as S from './sim/state.js';
 import { day, isIllegal } from './sim/sim.js';
-import { choose, choiceCost } from './sim/events.js';
+import { choose, choiceCost, affordable } from './sim/events.js';
 import { stars } from './sim/underworld.js';
 import { createRenderer, thumbnail, getAtlas } from './gfx/render.js';
 import { campaignOpen } from './sim/campaign.js';
@@ -134,7 +134,7 @@ let warningHtml = '';
 function hud() {
   const s = game, st = s.stats;
   const left = s.election.day - s.day;
-  $('#cash').innerHTML = `<b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b><small>${st ? tr`${st.profit >= 0 ? '+' : ''}${money(st.profit)}/mån` : tr('kassa')}</small>`;
+  $('#cash').innerHTML = `<b class="${s.cash < 0 ? 'neg' : ''}">${money(s.cash)}</b><small>${s.opposition ? tr('borgmästarens kassa') : st ? tr`${st.profit >= 0 ? '+' : ''}${money(st.profit)}/mån` : tr('kassa')}</small>`;
   $('#dirty').innerHTML = tr`<b>${money(s.dirty)}</b><small>svarta pengar</small>`;
   $('#pop').innerHTML = `<b>👥 ${s.citizens.length}</b><small>${st ? tr`🧳 ${Math.round(st.tourists)} turister` : tr('invånare')}</small>`;
   $('#happy').innerHTML = tr`<b>${st && s.citizens.length ? mood({ happy: st.happiness }) + ' ' + Math.round(st.happiness) : '–'}</b><small>lycka</small>`;
@@ -185,7 +185,7 @@ function info() {
     ${people.map((p) => `<button class="row" data-citizen="${p.id}">${mood(p)} ${esc(p.name)}</button>`).join('')}
     <button data-visit="${b.id}">🚶 Gå hit (bossen ${venue(game, b).verb})</button>
     ${def.homes ? `<button data-movein="${b.id}" ${game.boss.home === b.id ? 'disabled' : ''}>${game.boss.home === b.id ? tr('🏠 Här bor du') : tr('🏠 Flytta in')}</button>` : ''}
-    ${canUpgrade && lv < S.MAX_LEVEL ? tr`<button data-upgrade="${b.id}" ${game.cash >= S.upgradeCost(b) ? '' : 'disabled'}>⬆ Uppgradera (${money(S.upgradeCost(b))})</button>` : ''}
+    ${canUpgrade && lv < S.MAX_LEVEL ? tr`<button data-upgrade="${b.id}" ${S.funds(game) >= S.upgradeCost(b) ? '' : 'disabled'}>⬆ Uppgradera (${money(S.upgradeCost(b))})</button>` : ''}
     ${S.isPublic(game, b) ? tr('<p class="dim">Byggt av borgmästaren.</p>') : tr`<button data-demolish="${b.id}">🚜 Riv</button>`}`);
 }
 
@@ -216,12 +216,12 @@ function showEvent() {
   m.dataset.id = game.event;
   const choices = ev.choices.map((c, i) => {
     const cost = choiceCost(game, c);
-    const ok = (!cost.cash || game.cash >= cost.cash) && (!cost.dirty || game.dirty >= cost.dirty);
+    const ok = affordable(game, cost);
     const label = c.cashFn ? `${c.label} (${money(cost.cash)})` : c.label;
     return `<button data-choice="${i}" ${ok ? '' : 'disabled'}>${label}</button>`;
   }).join('');
   // Finns inget val man har råd med släpps händelsen igenom gratis.
-  const stuck = ev.choices.every((c) => { const k = choiceCost(game, c); return (k.cash && game.cash < k.cash) || (k.dirty && game.dirty < k.dirty); });
+  const stuck = ev.choices.every((c) => { const k = choiceCost(game, c); return !affordable(game, k); });
   m.innerHTML = `<div class="dialog small"><h2>${ev.title}</h2><p>${ev.text}</p><div class="choices">${choices}${stuck ? tr('<button data-choice="skip">Inget att göra</button>') : ''}</div></div>`;
 }
 
@@ -464,7 +464,7 @@ function apply(tile, dragging) {
   if (!S.inside(tile.x, tile.y)) return;
   if (ui.tool === 'bulldoze') {
     const hit = S.occupancy(game)[S.idx(tile.x, tile.y)];
-    if (hit && S.isPublic(game, hit)) { if (!dragging) toast(tr('Det är stadens egendom.')); return; }
+    if ((hit && S.isPublic(game, hit)) || (!hit && game.opposition && game.roads[S.idx(tile.x, tile.y)])) { if (!dragging) toast(tr('Det är stadens egendom.')); return; }
     if (S.bulldoze(game, tile.x, tile.y)) { renderer.invalidate(); audio.play('demolish'); }
     return;
   }

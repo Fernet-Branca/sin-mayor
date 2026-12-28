@@ -1,5 +1,6 @@
 // Dialoger: ekonomi, politik, undre världen, folk, mål, spara/ladda, hjälp.
 import { tr, locale } from '../i18n.js';
+import { funds, pay } from '../sim/state.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
 import { voteShare, campaign, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, motionDef, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
@@ -38,19 +39,20 @@ export const PANELS = {
         <h3>Svarta pengar</h3><p>In: ${money(st.dirtyIn)}/mån · Tvättkapacitet: ${money(st.launderCap)}/mån</p></section>
       <section><h3>Reglage</h3>
         <label>Skatt: <b>${s.taxRate} %</b><input type="range" min="0" max="30" value="${s.taxRate}" data-input="tax" ${s.opposition ? 'disabled' : ''}></label>
-        ${s.opposition ? tr('<p class="neg">Borgmästaren bestämmer skatten och får in den. Dina byggen kostar 25 % extra.</p>') : ''}
-        <label>Hyresnivå: <b>${s.rentLevel} %</b><input type="range" min="50" max="180" step="5" value="${s.rentLevel}" data-input="rent"></label>
+        ${s.opposition ? tr('<p class="neg">Stadskassan och lånen är borgmästarens. Du har bara dina svarta pengar: det du bygger och det skumma du äger är ditt.</p>') : ''}
+        <label>Hyresnivå: <b>${s.rentLevel} %</b><input type="range" min="50" max="180" step="5" value="${s.rentLevel}" data-input="rent" ${s.opposition ? 'disabled' : ''}></label>
         <h3>Lån</h3><p>Skuld: ${money(s.loan)} (1,2 % ränta per månad)</p>
-        <button data-act="loan">Låna $5 000</button> <button data-act="repay" ${s.loan && s.cash >= 5000 ? '' : 'disabled'}>Amortera $5 000</button></section></div>
+        <button data-act="loan" ${s.opposition ? 'disabled' : ''}>Låna $5 000</button> <button data-act="repay" ${!s.opposition && s.loan && s.cash >= 5000 ? '' : 'disabled'}>Amortera $5 000</button></section></div>
       <h3>Lager</h3><p class="chips">${Object.entries(RESOURCES).map(([k, r]) => `<span>${r.icon} ${r.name}: ${Math.floor(s.res[k])}</span>`).join('')}</p>
       <div class="charts">${chart(s.history, 'cash', '#ffd23e', tr('Kassa'))}${chart(s.history, 'pop', '#5ad1ff', tr('Invånare'))}${chart(s.history, 'happy', '#9dff6b', tr('Lycka'))}${chart(s.history, 'crime', '#ff5964', tr('Brott'))}</div>`;
     },
     act(s, a) {
+      if (s.opposition) return tr('Det går inte just nu.');
       if (a === 'loan') { if (s.loan >= 30000) return tr('Banken säger nej.'); s.loan += 5000; s.cash += 5000; }
       if (a === 'repay' && s.loan >= 5000 && s.cash >= 5000) { s.loan -= 5000; s.cash -= 5000; }
       return null;
     },
-    input(s, key, v) { if (key === 'tax' && !s.opposition) s.taxRate = v; if (key === 'rent') s.rentLevel = v; },
+    input(s, key, v) { if (key === 'tax' && !s.opposition) s.taxRate = v; if (key === 'rent' && !s.opposition) s.rentLevel = v; },
   },
   campaign: {
     title: tr('📣 Valkampanj'),
@@ -105,7 +107,7 @@ export const PANELS = {
         ${Object.entries(FACTIONS).map(([k, f]) => tr`<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
         ${s.opposition ? tr`<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
           ${s.opposition.program?.length ? tr`<div class="card"><b>📜 Borgmästarens valprogram</b>${s.opposition.program.map((id) => `<small>• ${issueTitle(id)}</small>`).join('')}
-            <small>${tr`Borgmästarens kassa: ${money(s.opposition.budget || 0)}`}</small>
+            <small>${tr`Stadskassan: ${money(s.cash)} · skuld ${money(s.loan)}`}</small>
             <small>${s.opposition.next ? tr`Nästa: ${describePlan(s, s.opposition.next.plan)} om ${s.opposition.next.day - s.day} dagar.` : tr('Nästa projekt presenteras snart.')}</small></div>` : ''}
           ${s.motion ? (() => {
     const def = motionDef(s);
@@ -115,7 +117,7 @@ export const PANELS = {
             <small>${Object.entries(def.likes).map(([f, v]) => tr`${FACTIONS[f].icon} ${v > 0 ? tr('vill ha') : tr('ogillar')} det`).join(' · ')}</small></div>`;
   })() : tr('<p class="dim">Borgmästaren lägger ett förslag ungefär en gång i månaden. Fälls det ser borgmästaren svag ut.</p>')}
           ${Object.entries(RIVAL_MOVES).map(([k, m]) => `<div class="policy"><button data-act="${k}" class="${m.dirty ? 'dirty' : ''}" ${(s.opposition.ready[k] || 0) > s.day ? 'disabled' : ''}>▶</button>
-            <div><b>${m.name}</b><small>${m.desc} (${money(m.cash || m.dirty)}${m.dirty ? tr(' svart') : ''})</small></div></div>`).join('')}
+            <div><b>${m.name}</b><small>${m.desc} (${money(m.cash || m.dirty)}${m.dirty || s.opposition ? tr(' svart') : ''})</small></div></div>`).join('')}
           <label>Lag att ändra med muta<select data-field="law">${Object.entries(POLICIES).filter(([, p]) => !p.secret).map(([k, p]) => `<option value="${k}">${p.name} (${s.policies[k] ? tr('på') : tr('av')})</option>`).join('')}</select></label>` : ''}
         ${s.opposition ? (() => {
     const o = coupOdds(s);
@@ -152,7 +154,7 @@ export const PANELS = {
         <p class="big">${'★'.repeat(stars(s))}${'☆'.repeat(5 - stars(s))}</p><div class="stat"><span>Hetta</span>${bar(s.heat, '#ff5964')}</div>
         <p>Torpeder: <b>${s.stats?.thugs ?? 2}</b> · Olagliga verksamheter: <b>${illegal}</b> · Missbrukare: <b>${s.stats?.addicts ?? 0}</b></p>
         <p class="dim">Vid hög hetta kommer razzior. Håller den sig över 90 i två månader blir du åtalad. Mutor, advokater och tid kyler ner.</p>
-        <button data-act="lawyer" ${s.cash >= 3000 ? '' : 'disabled'}>Anlita advokater ($3 000, −15 hetta)</button>
+        <button data-act="lawyer" ${funds(s) >= 3000 ? '' : 'disabled'}>Anlita advokater ($3 000, −15 hetta)</button>
         <h3>Rivaler</h3>${s.gangs.map((g) => {
     const i = GANGS.find((q) => q.id === g.id);
     if (g.dead) return tr`<div class="card dim"><b>${i.name}</b> – utplånade</div>`;
@@ -169,7 +171,7 @@ export const PANELS = {
   }).join('')}</section></div>`;
     },
     act(s, a, id) {
-      if (a === 'lawyer') { if (s.cash < 3000) return tr('Inte råd.'); s.cash -= 3000; s.heat = Math.max(0, s.heat - 15); return null; }
+      if (a === 'lawyer') { if (funds(s) < 3000) return tr('Inte råd.'); pay(s, 3000); s.heat = Math.max(0, s.heat - 15); return null; }
       if (a === 'op') return runOp(s, id).msg;
       return gangAction(s, id, a);
     },

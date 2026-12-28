@@ -2,15 +2,14 @@
 // ur hur just din stad ser ut och vilka som bor i den, och prövas om inför varje projekt.
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { SIZE, WATER, GRASS, idx, inside, occupancy, removeBuilding, addNews, rand } from './state.js';
+import { SIZE, WATER, GRASS, idx, inside, occupancy, removeBuilding, addNews, rand, levelBoost, upgradeCost, MAX_LEVEL } from './state.js';
 import { isIllegal } from './sim.js';
 import { POLICIES } from '../data/content.js';
 
 export const FIRST_PROJECT = 10, PROJECT_EVERY = 20;
-// Borgmästaren har en egen kassa: skatten plus ett statsbidrag. Allt går inte att göra på en gång.
-const START_BUDGET = 8000, GRANT = 70;
+// Borgmästaren har stadskassan och lånen att röra sig med, varken mer eller mindre.
+const LOAN_MAX = 30000, LOAN_STEP = 5000;
 const REFORMS = 6; // så många lagar hinner ändras vid tillträdet, resten får röstas om
-const COMPENSATION = 0.25; // av byggpriset, för lagliga verksamheter som rivs
 const SAFE = 9; // så långt från hem, skolor och vård ska smutsen ligga
 
 const center = (b, def = BUILDINGS[b.type]) => [b.x + (def.size - 1) / 2, b.y + (def.size - 1) / 2];
@@ -61,6 +60,9 @@ const service = (type, key, title, likes, weight) => ({
 });
 const build = (type, sev) => (s) => (sev(s) ? { kind: 'build', type: typeof type === 'function' ? type(s) : type } : null);
 
+const noticed = (s) => all(s, (d) => isIllegal(s, d));
+const watched = (s, b) => (s.buildings.some((p) => BUILDINGS[p.type].cover?.police && gap(p, b) <= BUILDINGS[p.type].cover.police) ? 1 : 0);
+
 // En sorts fråga per rad. sev: hur stort problemet är just nu (0 = finns inte).
 // likes: vad grupperna tycker om att det åtgärdas. ban: vad som inte längre får bygglov.
 const KINDS = {
@@ -88,8 +90,8 @@ const KINDS = {
   },
   illegal: {
     title: () => tr('Riv den undre världen'), likes: { moral: 12, business: 8, party: -6 }, ban: { illegal: true },
-    sev: (s) => all(s, (d) => isIllegal(s, d)).length * 7,
-    plan: (s) => { const b = all(s, (d) => isIllegal(s, d))[0]; return b ? { kind: 'demolish', id: b.id } : null; },
+    sev: (s) => noticed(s).reduce((n, b) => n + (watched(s, b) ? 14 : 5), 0) * (s.policies.bribes ? 0.2 : 1),
+    plan: (s) => { const b = noticed(s).sort((a, c) => watched(s, c) - watched(s, a))[0]; return b ? { kind: 'demolish', id: b.id } : null; },
   },
   school: service('school', 'school', () => tr('Skola nära alla hem'), { workers: 10, green: 4 }, 2),
   clinic: service('clinic', 'health', () => tr('Vård nära alla hem'), { workers: 12, moral: 4 }, 2.5),
@@ -242,16 +244,7 @@ function lay(s, type, site) {
 
 function raise(s, type, site) {
   lay(s, type, site);
-  // stadens egna byggen: borgmästaren betalar driften så länge de styr
-  s.buildings.push({ id: s.nextId++, type, x: site.x, y: site.y, closed: 0, eff: 0, util: 0, public: true });
-}
-
-function tearDown(s, b) {
-  const def = BUILDINGS[b.type];
-  const paid = isIllegal(s, def) || b.public ? 0 : Math.round(def.cost * COMPENSATION);
-  removeBuilding(s, b);
-  s.cash += paid;
-  return paid ? tr` Du får $${paid} i ersättning.` : '';
+  s.buildings.push({ id: s.nextId++, type, x: site.x, y: site.y, closed: 0, eff: 0, util: 0 });
 }
 
 // Utför en åtgärd. Returnerar nyheten, eller null om den inte längre går att genomföra.
@@ -260,15 +253,15 @@ export function carryOut(s, plan) {
   if (plan.id && (!b || !free(s, b))) return null;
   if (plan.kind === 'demolish') {
     const name = BUILDINGS[b.type].name;
-    const paid = tearDown(s, b);
-    return tr`🏗️ Borgmästaren river ${name}.` + paid;
+    removeBuilding(s, b);
+    return tr`🏗️ Borgmästaren river ${name}.`;
   }
   if (plan.kind === 'replace') {
     const old = BUILDINGS[b.type], next = BUILDINGS[plan.type];
     const site = { x: b.x, y: b.y, path: next.size <= old.size ? roadTo(s, next, b.x, b.y, occupancy(s)) || [] : [] };
-    const paid = tearDown(s, b);
+    removeBuilding(s, b);
     raise(s, plan.type, site);
-    return tr`🏗️ Borgmästaren river ${old.name} och bygger ${next.name} på tomten.` + paid;
+    return tr`🏗️ Borgmästaren river ${old.name} och bygger ${next.name} på tomten.`;
   }
   if (plan.kind === 'move') {
     const def = BUILDINGS[b.type];
@@ -277,6 +270,10 @@ export function carryOut(s, plan) {
     lay(s, b.type, site);
     Object.assign(b, { x: site.x, y: site.y });
     return tr`🚚 Borgmästaren flyttar ${def.name} längre bort från bostäderna.`;
+  }
+  if (plan.kind === 'upgrade') {
+    b.level = (b.level || 1) + 1;
+    return tr`🏗️ Borgmästaren bygger ut ${BUILDINGS[b.type].name}.`;
   }
   const def = BUILDINGS[plan.type];
   const near = plan.near && s.buildings.find((q) => q.id === plan.near);
@@ -343,6 +340,8 @@ function revise(s, now) {
   const o = s.opposition;
   const alive = new Set(now.map((i) => i.id));
   const program = o.program.filter((id) => alive.has(id) || issueBan(id));
+  // växer den undre världen nog för att märkas tar hon itu med den, vad hon än lovat
+  if (!program.includes('illegal') && severity(s, 'illegal') > 30) { program.push('illegal'); addNews(s, tr`📜 Nytt i borgmästarens program: ${issueTitle('illegal')}.`); }
   for (const i of now) {
     if (program.filter((id) => alive.has(id)).length >= 3) break;
     if (program.includes(i.id)) continue;
@@ -352,14 +351,46 @@ function revise(s, now) {
   setProgram(s, program);
 }
 
-// Vad ett projekt kostar borgmästarens kassa
+// Vad ett projekt kostar stadskassan
 export function planCost(s, plan) {
   const b = plan.id && s.buildings.find((q) => q.id === plan.id);
-  const paid = b && !isIllegal(s, BUILDINGS[b.type]) && !b.public ? BUILDINGS[b.type].cost * COMPENSATION : 0;
-  if (plan.kind === 'demolish') return Math.round(paid || 500);
+  if (plan.kind === 'demolish') return Math.round((b ? BUILDINGS[b.type].cost : 0) * 0.1);
   if (plan.kind === 'move') return Math.round((b ? BUILDINGS[b.type].cost : 0) * 0.5);
-  return Math.round(BUILDINGS[plan.type].cost + paid);
+  if (plan.kind === 'upgrade') return b ? upgradeCost(b) : 0;
+  return BUILDINGS[plan.type].cost;
 }
+// Vad hon kan få fram: kassan och det banken ännu lånar ut
+const means = (s) => s.cash + Math.max(0, Math.floor((LOAN_MAX - s.loan) / LOAN_STEP)) * LOAN_STEP;
+function borrow(s, needed) {
+  let taken = 0;
+  while (s.cash < needed && s.loan + LOAN_STEP <= LOAN_MAX) { s.loan += LOAN_STEP; s.cash += LOAN_STEP; taken += LOAN_STEP; }
+  if (taken) addNews(s, tr`🏦 Borgmästaren lånar $${taken}.`);
+}
+
+// Går det inte runt lånar hon, höjer skatten och säljer till sist av det som kostar mest
+function balance(s) {
+  if (s.cash < 0) borrow(s, 0);
+  else if (s.loan && s.cash > 25000) { s.loan -= LOAN_STEP; s.cash -= LOAN_STEP; }
+  if (s.cash >= 0 || s.day % 30 !== 0) return;
+  if (s.taxRate < 20) { s.taxRate = Math.min(20, s.taxRate + 2); addNews(s, tr`⚖️ Kassan är tom. Skatten höjs till ${s.taxRate} %.`); }
+  const costly = all(s, (d, b) => !b.own && !d.homes && !d.power && !d.water && !d.unique && d.upkeep > 100)
+    .sort((a, b) => BUILDINGS[b.type].upkeep * levelBoost(b) - BUILDINGS[a.type].upkeep * levelBoost(a))[0];
+  if (costly) {
+    s.cash += Math.round(BUILDINGS[costly.type].cost * 0.3);
+    addNews(s, tr`🏚️ Borgmästaren säljer av ${BUILDINGS[costly.type].name} för att klara ekonomin.`);
+    removeBuilding(s, costly);
+  }
+}
+
+// Gott om pengar och inget akut: bygg ut det staden redan har
+function improve(s) {
+  if (s.cash < 40000) return null;
+  const list = all(s, (d, q) => !q.own && (d.homes || d.cap || d.jobs) && !d.pollution && (q.level || 1) < MAX_LEVEL);
+  const b = list[Math.floor(rand(s) * list.length)];
+  return b ? { kind: 'upgrade', id: b.id } : null;
+}
+// Ju fetare kassa, desto högre tempo
+const pace = (s) => (s.cash > 200000 ? 4 : s.cash > 60000 ? 10 : PROJECT_EVERY);
 
 // Nästa projekt: kriser först, annars det tyngsta löftet. Borgmästaren är inte ofelbar.
 function nextPlan(s) {
@@ -379,11 +410,11 @@ function nextPlan(s) {
   // ibland tar hon fel fråga först
   if (plans.length > 1 && !parts(plans[0].issue)[0].urgent && rand(s) < 0.25) [plans[0], plans[1]] = [plans[1], plans[0]];
   // och ibland blir det ett prestigebygge ingen har bett om
-  if (rand(s) < 0.08 && o.budget >= BUILDINGS.plaza.cost) return { kind: 'build', type: 'plaza' };
+  if (rand(s) < 0.08 && s.cash >= BUILDINGS.plaza.cost && all(s, (d, b) => b.type === 'plaza').length < 3) return { kind: 'build', type: 'plaza' };
   // Räcker inte pengarna hinner hon med något billigare en gång, sedan sparar hon
   const goal = plans.find((p) => p.issue === o.saving) || plans[0];
-  if (!goal) return null;
-  const affordable = (p) => planCost(s, p) <= o.budget;
+  if (!goal) return improve(s);
+  const affordable = (p) => planCost(s, p) <= means(s);
   let plan = goal;
   if (affordable(goal)) o.saving = null;
   else {
@@ -402,6 +433,7 @@ export function describePlan(s, plan) {
   if (plan.kind === 'demolish') return tr`Riva ${BUILDINGS[b.type].name}`;
   if (plan.kind === 'replace') return tr`Riva ${BUILDINGS[b.type].name} och bygga ${BUILDINGS[plan.type].name}`;
   if (plan.kind === 'move') return tr`Flytta ${BUILDINGS[b.type].name}`;
+  if (plan.kind === 'upgrade') return tr`Bygga ut ${BUILDINGS[b.type].name}`;
   return tr`Bygga ${BUILDINGS[plan.type].name}`;
 }
 
@@ -413,34 +445,43 @@ export function takeOffice(s, program) {
   o.next = null;
   o.saving = null;
   o.mood = s.stats?.happiness ?? 60;
-  o.budget ??= START_BUDGET;
-  o.wait = s.day + FIRST_PROJECT;
+  o.wait = s.day + Math.min(FIRST_PROJECT, pace(s));
   if (o.program.length) addNews(s, tr`📜 Borgmästarens valprogram: ${platformNames(o.program)}.`);
+}
+
+// Vid maktskiftet delas staden: det skumma är ditt, resten är stadens
+function claim(s) {
+  for (const b of s.buildings) { delete b.public; if (isIllegal(s, BUILDINGS[b.type])) b.own = true; }
+  delete s.opposition.budget;
+  s.opposition.owned = true;
 }
 
 export function inaugurate(s, program) {
   takeOffice(s, program);
   reform(s);
+  claim(s);
 }
 
 export function governmentDay(s) {
   const o = s.opposition;
   if (!o.program?.every((id) => parts(id)[0])) takeOffice(s); // sparningar från före valprogrammen
-  o.budget = (o.budget ?? START_BUDGET) + GRANT;
+  if (!o.owned) claim(s);
+  balance(s);
   if (!o.next) {
-    if (s.day < o.wait - FIRST_PROJECT) return;
+    if (s.day < o.wait - Math.min(FIRST_PROJECT, pace(s))) return;
     const plan = nextPlan(s);
-    if (!plan) { o.wait = s.day + PROJECT_EVERY + FIRST_PROJECT; return; }
+    if (!plan) { o.wait = s.day + pace(s) + FIRST_PROJECT; return; }
     o.next = { day: Math.max(o.wait, s.day + 1), plan };
     addNews(s, tr`📋 Borgmästaren planerar: ${describePlan(s, plan)}.`);
     return;
   }
   if (s.day < o.next.day) return;
   const cost = planCost(s, o.next.plan);
-  const news = cost <= o.budget ? carryOut(s, o.next.plan) : null;
-  if (news) { o.budget -= cost; addNews(s, news); }
+  if (cost <= means(s)) borrow(s, cost);
+  const news = cost <= s.cash ? carryOut(s, o.next.plan) : null;
+  if (news) { s.cash -= cost; addNews(s, news); }
   o.next = null;
-  o.wait = s.day + PROJECT_EVERY;
+  o.wait = s.day + pace(s);
 }
 
 // ---------- Förslagen du röstar om ----------

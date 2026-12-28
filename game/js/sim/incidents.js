@@ -2,7 +2,7 @@
 // Utryckningar kräver lediga enheter från stationer, och restiden beror på avståndet.
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { SIZE, rand, pick, addNews, removeBuilding } from './state.js';
+import { SIZE, rand, pick, addNews, removeBuilding, pay } from './state.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -44,7 +44,8 @@ const atRoad = (s) => {
 const target = (s, i) => s.buildings.find((b) => b.id === i.bid);
 const close = (s, i, days) => { const b = target(s, i); if (b) b.closed = Math.max(b.closed, days); };
 const hurt = (s, n) => { for (let k = 0; k < n && s.citizens.length; k++) pick(s, s.citizens).health = 5; };
-const approve = (s, v) => { s.approvalMod += v; };
+// i opposition är det borgmästaren som får skulden, och du som vinner på det
+const approve = (s, v) => { s.approvalMod += s.opposition ? -v / 2 : v; };
 const heat = (s, v) => { s.heat = clamp(s.heat + v); };
 const dirty = (s, v) => { s.dirty += v; s.totals.dirtyEarned += v; };
 
@@ -88,7 +89,7 @@ export const INCIDENTS = {
     text: (s, i) => tr`Maskerade män inne på ${i.name}!`,
     pay: { label: tr('Skicka torpeder'), unit: 'crew' },
     success: (s, i) => { if (i.unit === 'crew') { dirty(s, 1200); heat(s, 5); addNews(s, tr`🕶️ Torpederna "löste" rånet på ${i.name} och behöll bytet.`); } else { s.cash += 500; approve(s, 2); addNews(s, tr`🚓 Rånarna på ${i.name} greps.`); } },
-    fail: (s, i) => { const loss = Math.round(1200 + rand(s) * 3000); s.cash -= loss; approve(s, -3); addNews(s, tr`💥 Rånarna kom undan med $${loss} från ${i.name}.`); },
+    fail: (s, i) => { const loss = Math.round(1200 + rand(s) * 3000); if (target(s, i)?.own) s.dirty = Math.max(0, s.dirty - loss); else s.cash -= loss; approve(s, -3); addNews(s, tr`💥 Rånarna kom undan med $${loss} från ${i.name}.`); },
   },
   shootout: {
     title: tr('Gängskjutning'), icon: '💢', days: 9, unit: 'police', weight: (s) => (s.gangs.some((g) => !g.dead && !g.allied && g.relation < -10) ? 1.8 : 0.1) * Math.min(1, s.citizens.length / 80),
@@ -182,7 +183,7 @@ export function incidentOptions(s, inc) {
     if (!o) continue;
     if (o.unit) { send(o.unit, o.label); continue; }
     const cash = o.cash ? o.cash(s, inc) : 0, black = o.dirty ? o.dirty(s, inc) : 0;
-    out.push({ id: key, label: `${o.label} ($${cash || black}${black ? tr(' svart') : ''})`, ok: s.cash >= cash && s.dirty >= black, cash, dirty: black });
+    out.push({ id: key, label: `${o.label} ($${cash || black}${black ? tr(' svart') : ''})`, ok: s.opposition ? s.dirty >= cash + black : s.cash >= cash && s.dirty >= black, cash, dirty: black });
   }
   return out;
 }
@@ -200,7 +201,7 @@ export function handleIncident(s, incId, optionId) {
     inc.sent = s.day;
     inc.eta = s.day + 2 + Math.round(near.dist / 9);
   } else {
-    s.cash -= opt.cash || 0;
+    pay(s, opt.cash || 0);
     s.dirty -= opt.dirty || 0;
     inc.eta = s.day + 1;
   }
