@@ -209,6 +209,30 @@ class ServerTest(unittest.TestCase):
         server.server_close()
         self.assertEqual(log.read_text(encoding="utf-8"), "Fel vid start: trasigt\n")
 
+    def test_window_opens_in_fullscreen_and_remembers_the_choice(self):
+        opened = []
+
+        def session(toggles):
+            server, token = launcher.make_server(0, Path(self.tmp.name), {})
+            url = f"http://127.0.0.1:{server.server_address[1]}/api/fullscreen"
+
+            def start(func, **options):  # spelaren trycker F11 och stänger sedan fönstret
+                for _ in range(toggles):
+                    urllib.request.urlopen(urllib.request.Request(
+                        url, method="POST", headers={"X-SinMayor-Token": token}), timeout=5).read()
+
+            def create_window(*args, **options):
+                opened.append(options["fullscreen"])
+                return mock.Mock()
+
+            fake = mock.Mock(create_window=create_window, start=start)
+            self.assertTrue(launcher.native_window(fake, server, url, Path(self.tmp.name) / "webview"))
+            server.server_close()
+
+        for toggles in (1, 0, 1, 0):
+            session(toggles)
+        self.assertEqual(opened, [True, False, False, True])
+
     def test_stops_when_the_window_closes(self):
         self.server.ping = 0.1
         launcher.stop_when_closed(self.server, grace=0.5)

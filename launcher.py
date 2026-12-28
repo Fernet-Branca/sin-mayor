@@ -187,7 +187,7 @@ def open_game(url, tab=False):
     browser = None if tab else find_app_browser()
     if browser:
         try:
-            subprocess.Popen([browser, f"--app={url}", "--window-size=1440,900"],
+            subprocess.Popen([browser, f"--app={url}", "--window-size=1440,900", "--start-fullscreen"],
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
         except OSError:
@@ -266,7 +266,8 @@ def make_server(port, saves, info, log=None):
             if self.path == "/api/alive":
                 return self.alive()
             if self.path == "/api/info":
-                return self.reply(200, {"server": True, "token": token, "windows": self.server.windows, **info})
+                return self.reply(200, {"server": True, "token": token, "windows": self.server.windows,
+                                        "window": bool(self.server.toggle_fullscreen), **info})
             if not self.path.startswith("/api/"):
                 return super().do_GET()
             if not self.authorized():
@@ -316,8 +317,13 @@ def make_server(port, saves, info, log=None):
             return self.reply(200, {"ok": True})
 
         def do_POST(self):
-            if not self.authorized() or self.path not in ("/api/quit", "/api/log"):
+            if not self.authorized() or self.path not in ("/api/quit", "/api/log", "/api/fullscreen"):
                 return self.reply(403, {"error": "förbjudet"})
+            if self.path == "/api/fullscreen":
+                if not self.server.toggle_fullscreen:
+                    return self.reply(404, {"error": "inget eget fönster"})
+                self.server.toggle_fullscreen()
+                return self.reply(200, {"ok": True})
             if self.path == "/api/log":  # fel i spelet hamnar i launcher.log
                 try:
                     length = min(max(int(self.headers.get("Content-Length", 0)), 0), 8192)
@@ -342,6 +348,7 @@ def make_server(port, saves, info, log=None):
     server.daemon_threads = True
     server.lock = threading.Lock()
     server.windows, server.seen, server.ping = 0, False, 2.0
+    server.toggle_fullscreen = None  # sätts när spelet har ett eget fönster
     return server, token
 
 
@@ -373,12 +380,33 @@ def load_webview():
 
 
 def native_window(webview, server, url, storage):
-    """Visar spelet i ett eget programfönster tills det stängs. False om fönstret inte gick att öppna."""
+    """Visar spelet i ett eget programfönster tills det stängs. False om fönstret inte gick att öppna.
+
+    Fönstret öppnas i helskärm. Byter spelaren till fönsterläge (F11) kommer spelet ihåg det.
+    """
+    choice = Path(storage) / "windowed"  # finns filen vill spelaren ha ett vanligt fönster
+    fullscreen = not choice.exists()
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     try:
         window = webview.create_window("Sin Mayor", url, width=1440, height=900, min_size=(900, 600),
+                                       fullscreen=fullscreen,
                                        background_color="#140d22")
+
+        def toggle():
+            nonlocal fullscreen
+            window.toggle_fullscreen()
+            fullscreen = not fullscreen
+            try:
+                if fullscreen:
+                    choice.unlink()
+                else:
+                    choice.parent.mkdir(parents=True, exist_ok=True)
+                    choice.touch()
+            except OSError:
+                pass  # valet glöms bara bort
+
+        server.toggle_fullscreen = toggle
 
         def close_on_quit():  # "Avsluta" i spelmenyn stoppar servern, då ska fönstret bort
             serving.join()
@@ -394,6 +422,7 @@ def native_window(webview, server, url, storage):
         print(f"Kunde inte öppna spelfönstret ({err}). Använder webbläsaren i stället.")
         return False
     finally:
+        server.toggle_fullscreen = None
         server.shutdown()
         serving.join()
 

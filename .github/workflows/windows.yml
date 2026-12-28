@@ -55,6 +55,20 @@ jobs:
       - name: Provkör spelfönstret på svenska och engelska
         shell: pwsh
         run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -Namespace Sin -Name Win -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);'
+          function Test-Fullscreen {
+            $r = New-Object int[] 4
+            [Sin.Win]::GetWindowRect((Get-Process SinMayor | Where-Object { $_.MainWindowTitle -eq "Sin Mayor" }).MainWindowHandle, $r) | Out-Null
+            $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            Write-Host "fönster $($r[2] - $r[0])x$($r[3] - $r[1]), skärm $($screen.Width)x$($screen.Height)"
+            return (($r[2] - $r[0]) -eq $screen.Width) -and (($r[3] - $r[1]) -eq $screen.Height)
+          }
+          function Switch-Fullscreen {
+            $token = (Invoke-RestMethod "http://127.0.0.1:8767/api/info").token
+            Invoke-RestMethod -Method Post "http://127.0.0.1:8767/api/fullscreen" -Headers @{ "X-SinMayor-Token" = $token } | Out-Null
+            Start-Sleep 3
+          }
           foreach ($lang in @("sv", "en")) {
             $env:SINMAYOR_LANG = $lang
             Start-Process prov/SinMayor/SinMayor.exe -ArgumentList "--no-update --port 8767"
@@ -70,6 +84,11 @@ jobs:
             Write-Host (Get-Content prov/SinMayor/spel.log -Raw -ErrorAction SilentlyContinue)
             Write-Host "fönster: $([bool]$window)"
             if (-not $ok -or $log -match "Fel i spelet") { exit 1 }
+            # första starten: helskärm, F11 ger fönster; nästa start minns fönstret och F11 ger helskärm
+            $first = Test-Fullscreen
+            Switch-Fullscreen
+            $second = Test-Fullscreen
+            if ($first -ne ($lang -eq "sv") -or $second -eq $first) { Write-Host "fel helskärmsläge"; exit 1 }
             $window.CloseMainWindow() | Out-Null
             $closed = $false
             foreach ($i in 1..30) {

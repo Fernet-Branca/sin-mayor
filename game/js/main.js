@@ -328,6 +328,7 @@ async function showMenu(page = 'main') {
   const inf = await store.serverInfo();
   const upd = inf.server ? `<p class="update">${esc(launcherText(inf.update))} <small>version ${esc(inf.version)}</small></p>` : tr('<p class="update">Startad utan launcher: ingen automatisk uppdatering, sparar i webbläsaren.</p>');
   const other = lang === 'sv' ? '🌐 English' : '🌐 Svenska';
+  const screenButton = inf.window ? `<button data-menu="fullscreen">${tr('⛶ Helskärm av/på (F11)')}</button>` : '';
   let html = '';
   let latest = null;
   if (page === 'main' && !started) {
@@ -339,7 +340,7 @@ async function showMenu(page = 'main') {
       ${latest ? tr`<button data-menu="doload" data-slot="${esc(latest.slot)}">▶ Fortsätt senaste (${esc(latest.meta?.name || latest.slot)})</button>` : ''}
       <button data-menu="new">✨ Nytt spel</button><button data-menu="load">📂 Ladda spel</button>
       ${started && !game.gameOver ? tr('<button data-menu="save">💾 Spara spel</button>') : ''}
-      <button data-menu="help">❓ Så spelar du</button><button data-menu="sound">🔊 Ljud och musik</button>${inf.server ? tr('<button data-menu="quit">⏻ Avsluta</button>') : ''}<button data-menu="lang">${other}</button>${upd}
+      <button data-menu="help">❓ Så spelar du</button><button data-menu="sound">🔊 Ljud och musik</button>${screenButton}${inf.server ? tr('<button data-menu="quit">⏻ Avsluta</button>') : ''}<button data-menu="lang">${other}</button>${upd}
       <p class="dim">18+ · Alla figurer är vuxna och påhittade.</p>`;
   } else if (page === 'new') {
     html = tr`<h2>Nytt spel</h2><label>Stadens namn<input id="cityname" maxlength="24" value="Lusthamn"></label>
@@ -410,10 +411,14 @@ function switchLanguage() {
   location.reload();
 }
 
+// Helskärm styrs av spelets eget fönster; i en webbläsare sköter den F11 själv
+const fullscreen = () => store.toggleFullscreen().catch((e) => toast(e.message));
+
 async function menuAction(el) {
   const a = el.dataset.menu;
   if (a === 'resume') hideMenu();
   else if (a === 'lang') switchLanguage();
+  else if (a === 'fullscreen') fullscreen();
   else if (['main', 'new', 'load', 'save', 'sound'].includes(a)) showMenu(a);
   else if (a === 'help') { hideMenu(); if (!started) ui.menu = true; openPanel('help'); }
   else if (a === 'start') {
@@ -546,6 +551,7 @@ const keys = new Set();
 window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'F11') { if (!e.repeat) fullscreen(); return; }
   if (e.target.matches('input, select, textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'f5') { e.preventDefault(); save('snabbsparning'); return; }

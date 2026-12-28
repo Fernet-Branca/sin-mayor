@@ -48,6 +48,10 @@ export async function deleteSave(slot) {
   else localStorage.removeItem(KEY + slot);
 }
 
+export async function toggleFullscreen() {
+  if ((await serverInfo()).window) await api('/api/fullscreen', { method: 'POST' });
+}
+
 export async function quitLauncher() {
   await api('/api/quit', { method: 'POST' });
 }
