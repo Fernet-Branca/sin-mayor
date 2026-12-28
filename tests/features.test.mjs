@@ -286,7 +286,8 @@ test('misslyckad kupp stänger även lokaler utan licens', () => {
 const lose = (s) => {
   s.approvalMod = -200;
   s.election = { ...s.election, day: s.day + 1 };
-  while (s.citizens.length < 30) s.citizens.push(S.makeCitizen(s, 0));
+  const house = s.buildings.find((b) => b.type === 'house');
+  while (s.citizens.length < 30) s.citizens.push(S.makeCitizen(s, house?.id || 0));
   day(s);
   assert.ok(s.opposition);
 };
@@ -303,7 +304,7 @@ test('den nya borgmästaren avvecklar kärnkraften utan att släcka staden', () 
   put(s, 'nuclear');
   govern(s, 2);
   lose(s);
-  assert.equal(s.opposition.program[0], 'energy');
+  assert.ok(s.opposition.program.includes('nuclear'));
   assert.match(S.canPlace(s, 'nuclear', 1, 1), /bygglov|Upptaget|vatten/);
   const cash = s.cash;
   govern(s, 200);
@@ -321,7 +322,7 @@ test('soptippen flyttas från skolan och får väg', () => {
   const dump = put(s, 'dump');
   const before = [dump.x, dump.y];
   lose(s);
-  assert.ok(s.opposition.program.includes('dirty'));
+  assert.ok(s.opposition.program.includes('move:dump'));
   govern(s, 150);
   assert.ok(s.buildings.includes(dump));
   assert.notDeepEqual([dump.x, dump.y], before);
@@ -333,7 +334,7 @@ test('utmanaren presenterar programmet i valrörelsen och borgmästarens byggen 
   put(s, 'house'); put(s, 'nuclear');
   s.election.day = s.day + 91;
   day(s);
-  assert.ok(s.election.program.includes('energy'));
+  assert.ok(s.election.program.includes('nuclear'));
   lose(s);
   govern(s, 150);
   assert.ok(s.buildings.some((b) => b.public));
@@ -352,4 +353,41 @@ test('borgmästarens byggen får en ny väg när tomten ligger en bit bort', asy
   s.roads[S.idx(10, 10)] = 1;
   const path = roadTo(s, BUILDINGS.house, 10, 14, S.occupancy(s));
   assert.equal(path.length, 3);
+});
+
+test('programmet följer staden, inte fasta mönster', async () => {
+  const G = await import('../game/js/sim/government.js');
+  const calm = city();
+  put(calm, 'house'); put(calm, 'nuclear');
+  govern(calm, 2);
+  assert.ok(G.platforms(calm).includes('nuclear'));
+  const other = city();
+  put(other, 'house'); put(other, 'school'); put(other, 'stripclub');
+  govern(other, 2);
+  const ids = G.platforms(other);
+  assert.ok(!ids.includes('nuclear') && ids.length);
+});
+
+test('valkampanjen: tal, angrepp och kampanjarbete flyttar opinionen', async () => {
+  const P = await import('../game/js/sim/politics.js');
+  const C = await import('../game/js/sim/campaign.js');
+  const s = city();
+  for (const t of ['house', 'house', 'house', 'nuclear', 'school', 'dump']) put(s, t);
+  while (s.citizens.length < 40) s.citizens.push(S.makeCitizen(s, 0));
+  govern(s, 2);
+  assert.match(P.campaign(s, 'doors'), /inte börjat/);
+  s.election.day = s.day + 91;
+  day(s);
+  assert.ok(C.campaignOpen(s) && C.rivalPledges(s).includes('nuclear'));
+  assert.ok(C.promiseChoices(s).includes('keep:nuclear'));
+  const green = P.voteShare(s, 'green'), business = P.voteShare(s, 'business');
+  P.campaign(s, 'attack', 'nuclear');
+  assert.ok(P.voteShare(s, 'green') <= green && P.voteShare(s, 'business') >= business);
+  const before = P.voteShare(s);
+  P.campaign(s, 'speech', 'keep:nuclear', 'workers');
+  P.campaign(s, 'doors'); P.campaign(s, 'posters');
+  assert.ok(P.voteShare(s) !== before);
+  assert.match(P.campaign(s, 'doors'), /Vänta/);
+  assert.equal(s.promises[0].id, 'keep:nuclear');
+  assert.equal(C.promiseDef('keep:nuclear').text, 'Behålla kärnkraften');
 });

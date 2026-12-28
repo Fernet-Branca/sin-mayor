@@ -8,6 +8,7 @@ import { day, isIllegal } from './sim/sim.js';
 import { choose, choiceCost } from './sim/events.js';
 import { stars } from './sim/underworld.js';
 import { createRenderer, thumbnail, getAtlas } from './gfx/render.js';
+import { campaignOpen } from './sim/campaign.js';
 import { PANELS, esc, money, bar, mood, citizenCard } from './ui/panels.js';
 import * as store from './ui/storage.js';
 import { createAudio } from './audio/audio.js';
@@ -44,7 +45,7 @@ const SECONDS_PER_DAY = 1.2;
 // Nyheter börjar med en symbol som avgör vilket ljud som hörs.
 const NEWS_SOUNDS = [['🔥', 'alarm'], ['🚔', 'siren'], ['🚨', 'alarm'], ['💥', 'crash'], ['🔫', 'gunshot'], ['💀', 'gunshot'], ['💰', 'cash'], ['🤝', 'cash'], ['✅', 'goal'], ['❌', 'lose'], ['❗', 'alarm'], ['✨', 'goal'], ['🧯', 'goal'], ['🏛️', 'event'], ['🪧', 'lose']];
 
-const markSeen = () => { seen = { news: game.news[0] || null, event: game.event, chapter: game.chapter, election: game.election.result?.day ?? null, over: !!game.gameOver }; };
+const markSeen = () => { seen = { news: game.news[0] || null, event: game.event, chapter: game.chapter, election: game.election.result?.day ?? null, campaign: campaignOpen(game) ? game.election.day : null, over: !!game.gameOver }; };
 
 function listen() {
   if (game.news[0] !== seen.news) {
@@ -62,6 +63,8 @@ function listen() {
     if (!vote.won) openPanel('politics'); // visa direkt vad förlusten innebär
   }
   if (game.gameOver && !seen.over) audio.play('lose');
+  // som i Tropico: valrörelsen öppnar kampanjfönstret av sig själv
+  else if (!game.gameOver && campaignOpen(game) && seen.campaign !== game.election.day) { audio.play('event'); openPanel('campaign'); }
   markSeen();
 }
 
@@ -127,6 +130,7 @@ function setTool(t) {
 }
 
 // ---------- HUD ----------
+let warningHtml = '';
 function hud() {
   const s = game, st = s.stats;
   const left = s.election.day - s.day;
@@ -138,6 +142,7 @@ function hud() {
   $('#date').innerHTML = tr`<b>${S.dateText(s.day)}</b><small>${s.opposition ? tr('🪧 opposition · ') : ''}val om ${left} d</small>`;
   const warn = [];
   if (s.motion) warn.push(tr('🗳️ Omröstning väntar (Politik)'));
+  if (campaignOpen(s)) warn.push(tr('<button data-panel="campaign">📣 Valrörelse: kampanja</button>'));
   if (st) {
     if (st.powerUse > st.powerSupply) warn.push(tr('⚡ Strömbrist'));
     if (st.powerUse > st.water) warn.push(tr('🚰 Vattenbrist'));
@@ -148,7 +153,9 @@ function hud() {
     if (st.dirtiness > 0.2) warn.push(tr('🗑️ Sopor överallt'));
     if (st.crime > 30) warn.push(tr('🔪 Hög brottslighet'));
   }
-  $('#warnings').innerHTML = warn.map((w) => `<span>${w}</span>`).join('');
+  // skriv bara om när något ändrats, annars försvinner knappen mitt i ett klick
+  const list = warn.map((w) => `<span>${w}</span>`).join('');
+  if (list !== warningHtml) $('#warnings').innerHTML = warningHtml = list;
   const ch = s.mode === 'campaign' && CHAPTERS[s.chapter];
   $('#goalbox').innerHTML = ch && st ? `<b>${ch.title}</b>${ch.goals.map((g) => `<div class="${g.now(s) >= g.target ? 'pos' : ''}">${g.now(s) >= g.target ? '✔' : '○'} ${g.text}</div>`).join('')}` : '';
   $('#news').textContent = s.news[0] ? s.news[0].text : tr`Välkommen till ${s.name}.`;

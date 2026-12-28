@@ -2,8 +2,9 @@
 import { tr, locale } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
-import { voteShare, campaign, PROMISES, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
-import { PLATFORMS, platformNames, describePlan } from '../sim/government.js';
+import { voteShare, campaign, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
+import { issueTitle, issueLikes, describePlan } from '../sim/government.js';
+import { campaignOpen, promiseChoices, promiseDef, rivalPledges, worries, waitDays, COSTS } from '../sim/campaign.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
 import { isIllegal } from '../sim/sim.js';
 import { ROLES, TARGETS, APPROACHES, GEAR, odds, lineup, heistCost, startHeist, hire, fireMember, bail } from '../sim/heists.js';
@@ -51,6 +52,43 @@ export const PANELS = {
     },
     input(s, key, v) { if (key === 'tax' && !s.opposition) s.taxRate = v; if (key === 'rent') s.rentLevel = v; },
   },
+  campaign: {
+    title: tr('📣 Valkampanj'),
+    html(s) {
+      if (!campaignOpen(s)) return tr`<p>Nästa val om ${s.election.day - s.day} dagar. Kampanjen öppnar 90 dagar före.</p>`;
+      const e = s.election;
+      const total = voteShare(s);
+      const pledges = rivalPledges(s);
+      const stands = (likes) => Object.entries(likes).map(([f, v]) => `${FACTIONS[f].icon}${v > 0 ? '👍' : '👎'}`).join(' ');
+      const act = (id, label) => {
+        const { cash, dirty } = COSTS[id](s);
+        const wait = waitDays(s, id);
+        const off = wait || e.done?.[id] || (id === 'rig' && e.rigged) || (id === 'broadcast' && !s.stats?.media);
+        return `<button data-act="${id}" class="${dirty ? 'dirty' : ''}" ${off ? 'disabled' : ''}>${label}${cash ? ` (${money(cash)})` : dirty ? ` (${money(dirty)}${tr(' svart')})` : ''}${wait ? ` · ${tr`${wait} d`}` : ''}</button>`;
+      };
+      return tr`<div class="cols"><section><h3>Opinion</h3><p class="big">${Math.round(total)} % stöder dig</p>${bar(total, total >= 50 ? '#9dff6b' : '#ff5964')}
+        <p>Val om <b>${e.day - s.day}</b> dagar. Du behöver 50 %.</p>
+        ${Object.entries(FACTIONS).map(([k, f]) => { const n = voteShare(s, k); return `<div class="stat"><span>${f.icon} ${f.name} ${Math.round(n)} %</span>${bar(n, f.color)}</div>`; }).join('')}
+        <h3>Det här oroar väljarna</h3>${worries(s).map((i) => `<div class="card">${issueTitle(i.id)}<small>${stands(issueLikes(i.id))}</small></div>`).join('') || tr('<p class="dim">Staden klagar ovanligt lite.</p>')}
+        <h3>Motståndaren lovar</h3>${pledges.map((id) => `<div class="card">${issueTitle(id)}<small>${stands(issueLikes(id))}</small></div>`).join('') || tr('<p class="dim">Ingenting än.</p>')}</section>
+      <section><h3>Valtalet</h3>
+        <label>Hylla en grupp<select data-field="praise">${Object.entries(FACTIONS).map(([k, f]) => `<option value="${k}">${f.icon} ${f.name}</option>`).join('')}</select></label>
+        <label>Vallöfte<select data-field="promise">${promiseChoices(s).map((id) => `<option value="${id}">${promiseDef(id).text}</option>`).join('')}</select></label>
+        <button data-act="speech" ${e.done?.speech ? 'disabled' : ''}>🎤 Håll talet</button>
+        <h3>Angrip motståndaren</h3>
+        <label>Löfte att attackera<select data-field="pledge">${pledges.map((id) => `<option value="${id}">${issueTitle(id)}</option>`).join('')}</select></label>
+        <button data-act="attack" ${e.done?.attack || !pledges.length ? 'disabled' : ''}>🗯️ Gå till angrepp</button>
+        <h3>Kampanjarbete</h3>
+        ${act('doors', tr('🚪 Knacka dörr'))} ${act('posters', tr('🪧 Affischer'))} ${act('broadcast', tr('📺 Reklam'))} ${act('party', tr('🎉 Valfest'))}
+        <h3>Fula knep</h3>
+        ${act('buy', tr('Köp röster'))} ${act('rig', tr('Rigga valet'))}</section></div>`;
+    },
+    act(s, a, id, fields) {
+      const said = { speech: tr('Torget jublar, i alla fall delvis.'), attack: tr('Nu är det krig om rubrikerna.') };
+      const problem = campaign(s, a, a === 'attack' ? fields.pledge : fields.promise, fields.praise);
+      return problem || said[a] || null;
+    },
+  },
   politics: {
     title: tr('🗳️ Politik'),
     html(s) {
@@ -65,9 +103,8 @@ export const PANELS = {
       return tr`<div class="cols"><section><h3>Opinion</h3><p class="big">${Math.round(share)} % stöder dig</p>${bar(share, share >= 50 ? '#9dff6b' : '#ff5964')}
         <p>Val om <b>${left}</b> dagar. Du behöver 50 %.</p>${res}
         ${Object.entries(FACTIONS).map(([k, f]) => tr`<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
-        ${!s.opposition && s.election.program?.length && left <= 90 ? tr`<p class="neg">📣 ${RIVAL} går till val på: ${platformNames(s.election.program)}.</p>` : ''}
         ${s.opposition ? tr`<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
-          ${s.opposition.program?.length ? tr`<div class="card"><b>📜 Borgmästarens valprogram</b>${s.opposition.program.map((id) => `<small>• ${PLATFORMS[id].name}</small>`).join('')}
+          ${s.opposition.program?.length ? tr`<div class="card"><b>📜 Borgmästarens valprogram</b>${s.opposition.program.map((id) => `<small>• ${issueTitle(id)}</small>`).join('')}
             <small>${s.opposition.next ? tr`Nästa: ${describePlan(s, s.opposition.next.plan)} om ${s.opposition.next.day - s.day} dagar.` : tr('Nästa projekt presenteras snart.')}</small></div>` : ''}
           ${s.motion ? (() => {
     const def = MOTIONS[s.motion.id];
@@ -86,14 +123,8 @@ export const PANELS = {
           <p>Din styrka <b>${o.power}</b> mot stadens försvar <b>${o.defence}</b> · ${Math.round(o.chance * 100)} % att lyckas</p>
           <button data-act="coup" ${(s.coup?.wait || 0) > s.day ? 'disabled' : ''}>Störta borgmästaren</button>`;
   })() : ''}
-        <h3>Valkampanj</h3>${open ? tr`
-          <label>Vallöfte: <select data-field="promise">${Object.entries(PROMISES).map(([k, p]) => `<option value="${k}">${p.text}</option>`).join('')}</select></label>
-          <button data-act="speech" ${e.done?.speech ? 'disabled' : ''}>Håll tal och lova</button>
-          <button data-act="party" ${e.done?.party ? 'disabled' : ''}>Valfest (${money(500 + s.citizens.length * 10)})</button>
-          <button data-act="buy" class="dirty" ${e.done?.buy ? 'disabled' : ''}>Köp röster (${money(1000 + s.citizens.length * 15)} svart)</button>
-          <button data-act="rig" class="dirty" ${e.rigged ? 'disabled' : ''}>Rigga valet (${money(3000 + s.citizens.length * 20)} svart)</button>`
-          : tr('<p class="dim">Öppnar 90 dagar före valet.</p>')}
-        ${s.promises.length ? tr`<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${PROMISES[p.id].text} – ${s.opposition ? tr('börjar räknas om du vinner') : tr`${p.due - s.day} dagar kvar, ${promiseShare(p) === null ? tr('mätningen har inte börjat') : tr`hållet ${Math.round(promiseShare(p) * 100)} % av tiden`}`}</li>`).join('')}</ul><p class="dim">Ett löfte ska hållas minst 75 % av tiden efter 60 dagars frist.</p>` : ''}
+        <h3>Valkampanj</h3>${open ? tr('<button data-panel="campaign">📣 Öppna valkampanjen</button>') : tr('<p class="dim">Öppnar 90 dagar före valet.</p>')}
+        ${s.promises.length ? tr`<h3>Dina löften</h3><ul>${s.promises.map((p) => `<li>${promiseDef(p.id).text} – ${s.opposition ? tr('börjar räknas om du vinner') : tr`${p.due - s.day} dagar kvar, ${promiseShare(p) === null ? tr('mätningen har inte börjat') : tr`hållet ${Math.round(promiseShare(p) * 100)} % av tiden`}`}</li>`).join('')}</ul><p class="dim">Ett löfte ska hållas minst 75 % av tiden efter 60 dagars frist.</p>` : ''}
         ${(hall || s.opposition) && s.council.length ? tr`<h3>Stadsfullmäktige</h3><p class="dim">Sex ledamöter och du.</p>${s.council.map((m) => tr`<div class="card"><b>${FACTIONS[m.faction].icon} ${esc(m.name)}</b>
           <small>${FACTIONS[m.faction].name} · relation ${m.relation > 0 ? '+' : ''}${m.relation}${m.bought > s.day ? tr` · i din ficka ${m.bought - s.day} dagar` : ''}</small>
           ${Object.entries(LOBBY).map(([k, a]) => `<button data-act="${k}" data-id="${m.id}" title="${a.desc}" class="${k === 'dinner' ? '' : 'dirty'}">${a.name}${a.cash ? ` ${money(a.cash)}` : a.dirty ? ` ${money(a.dirty)}` : ''}</button>`).join(' ')}</div>`).join('')}` : ''}
@@ -109,7 +140,7 @@ export const PANELS = {
       if (a === 'yes' || a === 'no') return voteMotion(s, a === 'yes' ? 1 : -1);
       if (LOBBY[a]) return lobby(s, Number(id), a);
       if (RIVAL_MOVES[a]) return rivalMove(s, a, fields.law);
-      return campaign(s, a, fields.promise);
+      return null;
     },
   },
   underworld: {
@@ -235,7 +266,7 @@ export const PANELS = {
       <li>Alla byggnader behöver väg, ström och vatten.</li><li>Bostäder lockar folk. Folk vill ha jobb, mat, nöje, vård och trygghet.</li>
       <li>Olagliga verksamheter ger <b>svarta pengar</b>. Tvätta dem i biltvätt, casino, bank eller strippklubb.</li>
       <li>Droger produceras, säljs via langare och smugglas. De ger pengar, missbruk, brott och hetta.</li>
-      <li>Vinn valet varje år. Grupperna vill olika saker. Förlorar du hamnar du i opposition tills du vinner igen. Då genomför borgmästaren sitt eget valprogram i staden: river, ersätter, flyttar och bygger.</li>
+      <li>Vinn valet varje år. Grupperna vill olika saker. De sista 90 dagarna kampanjar du (📣). Förlorar du hamnar du i opposition tills du vinner igen. Då genomför borgmästaren sitt eget valprogram i staden: river, ersätter, flyttar och bygger.</li>
       <li>Lagar röstas igenom av stadsfullmäktige. Vallöften ska hållas över tid.</li>
       <li>Larm (bränder, rån, olyckor) löses med brandstation, polis och vård, eller med pengar.</li>
       <li>Värva en liga och planera kupper. Sköt om din boss och se upp för attentat.</li></ul></section></div>`,

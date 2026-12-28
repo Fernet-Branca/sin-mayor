@@ -4,7 +4,9 @@ import { tr } from '../i18n.js';
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
 import { rand, pick, addNews } from './state.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { takeOffice, governmentDay, platforms, platformNames } from './government.js';
+import { takeOffice, governmentDay, issueLikes } from './government.js';
+import { PROMISES, promiseDef, campaign, campaignStart, rivalCampaign, rivalPledges, CAMPAIGN_DAYS } from './campaign.js';
+export { PROMISES, promiseDef, campaign };
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -32,8 +34,9 @@ export function factionMood(s) {
   return mood;
 }
 
-export function voteShare(s) {
-  if (!s.citizens.length) return 50;
+export function voteShare(s, faction) {
+  const voters = faction ? s.citizens.filter((c) => c.faction === faction) : s.citizens;
+  if (!voters.length) return 50;
   const mood = s.stats ? s.stats.mood : factionMood(s);
   const media = s.stats ? s.stats.media : 0;
   const rival = DIFFICULTIES[s.difficulty].rival;
@@ -42,16 +45,19 @@ export function voteShare(s) {
   for (const f in FACTIONS) {
     let v = mood[f];
     if (s.opposition) for (const [id, pol] of Object.entries(POLICIES)) if (s.policies[id]) v -= 2 * (pol.mood[f] || 0);
+    // det motståndaren lovar lockar dem som gillar det
+    for (const id of rivalPledges(s)) if (s.election.day - s.day <= CAMPAIGN_DAYS) v -= (issueLikes(id)[f] || 0) * 0.25;
     views[f] = clamp(v);
   }
   let yes = 0;
-  for (const c of s.citizens) {
+  for (const c of voters) {
     const base = s.opposition ? 31 + (60 - c.happy) * 0.3 : c.happy * 0.6;
-    const score = base + views[c.faction] * 0.4 + s.approvalMod + s.election.campaign + media * 0.6;
+    const score = base + views[c.faction] * 0.4 + s.approvalMod + s.election.campaign + media * 0.6
+      + (s.election.sway?.[c.faction] || 0) - (s.election.rival || 0);
     // Mjuk sannolikhet i stället för hård gräns
     yes += 1 / (1 + Math.exp(-(score - rival) / 6));
   }
-  return (yes / s.citizens.length) * 100;
+  return (yes / voters.length) * 100;
 }
 
 // ---------- Stadsfullmäktige ----------
@@ -313,7 +319,7 @@ export const promiseShare = (p) => (p.checked ? p.held / p.checked : null);
 
 function promiseDay(s) {
   for (const p of [...s.promises]) {
-    const def = PROMISES[p.id];
+    const def = promiseDef(p.id);
     p.start ??= p.due - 300;
     if (s.day >= p.start + GRACE) {
       p.checked = (p.checked || 0) + 1;
@@ -326,53 +332,6 @@ function promiseDay(s) {
   }
 }
 
-export const PROMISES = {
-  tax: { text: tr('Skatten högst 9 %'), check: (s) => s.taxRate <= 9, cost: 0 },
-  jobs: { text: tr('Arbetslösheten under 10 %'), check: (s) => s.stats.unemployment < 0.1 },
-  crime: { text: tr('Brottsligheten under 15'), check: (s) => s.stats.crime < 15 },
-  health: { text: tr('Bygga ett sjukhus'), check: (s) => (s.stats.count.hospital || 0) > 0 },
-  school: { text: tr('Bygga en skola'), check: (s) => (s.stats.count.school || 0) + (s.stats.count.university || 0) > 0 },
-  clean: { text: tr('Stänga alla vuxenklubbar'), check: (s) => s.stats.count.adult === 0 },
-  fun: { text: tr('Minst 5 vuxennöjen'), check: (s) => s.stats.count.adult >= 5 },
-};
-
-export function campaign(s, action, arg) {
-  if (s.election.day - s.day > 90) return tr('Valkampanjen har inte börjat (sista 90 dagarna).');
-  const e = s.election;
-  e.done = e.done || {};
-  if (action === 'speech') {
-    if (e.done.speech) return tr('Du har redan hållit ditt tal.');
-    if (!PROMISES[arg]) return tr('Okänt löfte.');
-    e.done.speech = true;
-    s.promises.push({ id: arg, start: s.day, due: s.day + 300, held: 0, checked: 0 });
-    e.campaign += 8;
-    addNews(s, tr`🎤 Du lovar: "${PROMISES[arg].text}".`);
-  } else if (action === 'party') {
-    const cost = 500 + s.citizens.length * 10;
-    if (e.done.party) return tr('Valfesten är redan hållen.');
-    if (s.cash < cost) return tr('Inte råd.');
-    e.done.party = true;
-    s.cash -= cost;
-    e.campaign += 6;
-    addNews(s, tr('🎉 Valfest med gratis drinkar!'));
-  } else if (action === 'buy') {
-    const cost = 1000 + s.citizens.length * 15;
-    if (e.done.buy) return tr('Rösterna är redan köpta.');
-    if (s.dirty < cost) return tr('Inte nog med svarta pengar.');
-    e.done.buy = true;
-    s.dirty -= cost;
-    e.campaign += 9;
-    s.heat = clamp(s.heat + 10);
-  } else if (action === 'rig') {
-    const cost = 3000 + s.citizens.length * 20;
-    if (e.rigged) return tr('Valet är redan "förberett".');
-    if (s.dirty < cost) return tr('Inte nog med svarta pengar.');
-    s.dirty -= cost;
-    e.rigged = true;
-  }
-  return null;
-}
-
 export function politicsDay(s) {
   // Tillfälliga effekter klingar av
   s.approvalMod *= 0.993;
@@ -381,13 +340,8 @@ export function politicsDay(s) {
   if (s.opposition) { motionDay(s); governmentDay(s); }
   else promiseDay(s); // utan makt kan inga löften hållas
 
-  if (s.election.day - s.day === 90) {
-    addNews(s, tr('🗳️ Valrörelsen börjar. 90 dagar kvar.'));
-    if (!s.opposition) { // utmanaren lovar något utifrån hur staden ser ut
-      s.election.program = platforms(s);
-      if (s.election.program.length) addNews(s, tr`📣 ${RIVAL} går till val på: ${platformNames(s.election.program)}.`);
-    }
-  }
+  if (s.election.day - s.day === CAMPAIGN_DAYS) campaignStart(s, RIVAL);
+  else rivalCampaign(s, RIVAL);
   if (s.day < s.election.day) return;
 
   let share = voteShare(s) + (rand(s) - 0.5) * 6;

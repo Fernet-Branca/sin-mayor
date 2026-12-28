@@ -1,8 +1,8 @@
-// Borgmästaren som tar över när du förlorar: ett valprogram utifrån hur din stad ser ut,
-// och ett projekt i taget som river, ersätter, flyttar, bygger och drar nya vägar.
+// Borgmästaren och stadens frågor. Inget program är skrivet i förväg: löften och projekt räknas fram
+// ur hur just din stad ser ut och vilka som bor i den, och prövas om inför varje projekt.
 import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { SIZE, WATER, GRASS, idx, inside, occupancy, removeBuilding, addNews } from './state.js';
+import { SIZE, WATER, GRASS, idx, inside, occupancy, removeBuilding, addNews, rand } from './state.js';
 import { isIllegal } from './sim.js';
 
 export const FIRST_PROJECT = 10, PROJECT_EVERY = 20;
@@ -14,80 +14,149 @@ const gap = (a, b) => { const [x, y] = center(a), [u, v] = center(b); return Mat
 const free = (s, b) => !s.incidents.some((i) => i.bid === b.id); // hus med pågående larm får vänta
 const all = (s, test) => s.buildings.filter((b) => test(BUILDINGS[b.type], b) && free(s, b));
 const homes = (s) => s.buildings.filter((b) => BUILDINGS[b.type].homes);
-const sensitive = (s) => s.buildings.filter((b) => { const d = BUILDINGS[b.type]; return d.homes || d.serves === 'edu' || d.serves === 'health'; });
-const dirtyPlants = (s) => all(s, (d, b) => b.type === 'nuclear' || b.type === 'powerplant');
-const badNeighbours = (s) => {
+const isSensitive = (d) => d.homes || d.serves === 'edu' || d.serves === 'health';
+const sensitive = (s) => s.buildings.filter((b) => isSensitive(BUILDINGS[b.type]));
+const pious = (d) => d.serves === 'edu' || d.serves === 'faith';
+const share = (s, f) => (s.citizens.length ? s.citizens.filter((c) => c.faction === f).length / s.citizens.length : 0.2);
+
+// Smutsiga verksamheter av en sort som ligger för nära hem, skolor eller vård
+const badNeighbours = (s, type) => {
   const near = sensitive(s);
-  return all(s, (d, b) => (d.pollution || 0) >= 3 && !d.power && !isIllegal(s, d) && near.some((q) => gap(b, q) < SAFE - 3));
+  return all(s, (d, b) => b.type === type && near.some((q) => gap(b, q) < SAFE - 3));
+};
+const dirtyTypes = (s) => [...new Set(s.buildings.map((b) => b.type))]
+  .filter((t) => { const d = BUILDINGS[t]; return (d.pollution || 0) >= 3 && !d.power && !isIllegal(s, d); });
+// Vuxennöjen intill en skola eller kyrka
+const badVice = (s) => {
+  const near = s.buildings.filter((b) => pious(BUILDINGS[b.type]));
+  return all(s, (d, b) => d.cat === 'adult' && near.some((q) => gap(b, q) < 6));
 };
 // Hem som saknar en viss sorts service inom räckhåll
-const uncovered = (s, type, key) => {
+const uncovered = (s, key) => {
   const have = s.buildings.filter((b) => BUILDINGS[b.type].cover?.[key]);
   return homes(s).filter((h) => !have.some((b) => gap(h, b) <= BUILDINGS[b.type].cover[key]));
 };
-const SERVICES = [['school', 'school'], ['clinic', 'health'], ['police', 'police'], ['fire', 'fire']];
 const drab = (s) => {
   const green = s.buildings.filter((b) => (BUILDINGS[b.type].beauty || 0) >= 2 && BUILDINGS[b.type].cat === 'deco');
   return homes(s).filter((h) => !green.some((p) => gap(h, p) <= 4));
 };
+const shortage = (s, what) => (s.stats && s.stats.powerUse > s.stats[what] ? 100 : 0);
+const lacking = (s, key, below, weight) => (s.stats && s.citizens.length > 10 && s.stats.sat[key] < below ? (1 - s.stats.sat[key]) * weight : 0);
+const supply = (s) => s.buildings.reduce((n, b) => n + (BUILDINGS[b.type].power || 0), 0);
 
-// score: hur angelägen frågan är i just din stad. plan: nästa åtgärd, eller null när inget finns kvar att göra.
-export const PLATFORMS = {
-  energy: {
-    name: tr('Avveckla kärnkraft och kolkraft'), bans: { types: ['nuclear', 'powerplant'] },
-    score: (s) => dirtyPlants(s).reduce((n, b) => n + (b.type === 'nuclear' ? 100 : 9), 0),
-    plan(s) {
-      const plant = dirtyPlants(s).sort((a, b) => (b.type === 'nuclear') - (a.type === 'nuclear'))[0];
-      if (!plant) return null;
-      const supply = s.buildings.reduce((n, b) => n + (BUILDINGS[b.type].power || 0), 0);
-      // ny el först, så att staden inte släcks ner
-      if (supply - BUILDINGS[plant.type].power < (s.stats?.powerUse || 0)) return { kind: 'build', type: 'solar', otherwise: plant.id };
-      return { kind: 'replace', id: plant.id, type: 'solar' };
-    },
+// Ta bort ett smutsigt kraftverk, men ordna ny el först så att staden inte släcks ner
+function retire(s, type) {
+  const plant = all(s, (d, b) => b.type === type)[0];
+  if (!plant) return null;
+  if (supply(s) - BUILDINGS[type].power < (s.stats?.powerUse || 0)) return { kind: 'build', type: 'solar', otherwise: plant.id };
+  return { kind: 'replace', id: plant.id, type: 'solar' };
+}
+const service = (type, key, title, likes, weight) => ({
+  title, likes, sev: (s) => uncovered(s, key).length * weight,
+  plan: (s) => { const h = uncovered(s, key)[0]; return h ? { kind: 'build', type, near: h.id } : null; },
+});
+const build = (type, sev) => (s) => (sev(s) ? { kind: 'build', type: typeof type === 'function' ? type(s) : type } : null);
+
+// En sorts fråga per rad. sev: hur stort problemet är just nu (0 = finns inte).
+// likes: vad grupperna tycker om att det åtgärdas. ban: vad som inte längre får bygglov.
+const KINDS = {
+  nuclear: {
+    title: () => tr('Avveckla kärnkraften'), likes: { green: 20, moral: 6, business: -12, workers: -4 }, ban: { types: ['nuclear'] },
+    sev: (s) => all(s, (d, b) => b.type === 'nuclear').length * 70, plan: (s) => retire(s, 'nuclear'),
   },
-  dirty: {
-    name: tr('Flytta sopor och smutsig industri från hem och skolor'), bans: {},
-    score: (s) => badNeighbours(s).length * 12,
-    plan(s) { const b = badNeighbours(s)[0]; return b ? { kind: 'move', id: b.id } : null; },
+  coal: {
+    title: () => tr('Stäng kolkraften'), likes: { green: 18, business: -8, workers: -6 }, ban: { types: ['powerplant'] },
+    sev: (s) => all(s, (d, b) => b.type === 'powerplant').length * 8, plan: (s) => retire(s, 'powerplant'),
+  },
+  move: {
+    title: (type) => tr`${BUILDINGS[type].name}: bort från hem och skolor`, likes: { green: 14, workers: 6, business: -4 },
+    sev: (s, type) => { const near = sensitive(s); return badNeighbours(s, type).reduce((n, b) => n + 30 + 10 * near.filter((q) => gap(b, q) < SAFE - 3).length, 0); },
+    plan: (s, type) => { const b = badNeighbours(s, type)[0]; return b ? { kind: 'move', id: b.id } : null; },
+  },
+  vicenear: {
+    title: () => tr('Flytta vuxennöjena bort från skolor och kyrkor'), likes: { moral: 18, party: -8 },
+    sev: (s) => badVice(s).length * 12, plan: (s) => { const b = badVice(s)[0]; return b ? { kind: 'move', id: b.id } : null; },
   },
   adult: {
-    name: tr('Städa bort vuxennöjena'), bans: { cats: ['adult'] },
-    score: (s) => all(s, (d) => d.cat === 'adult').length * 6,
-    plan(s) {
-      const b = all(s, (d) => d.cat === 'adult')[0];
-      return b ? { kind: 'replace', id: b.id, type: BUILDINGS[b.type].size > 1 ? 'church' : 'park' } : null;
-    },
+    title: () => tr('Städa bort vuxennöjena'), likes: { moral: 20, party: -20, business: -4 }, ban: { cats: ['adult'] },
+    sev: (s) => (share(s, 'moral') > 0.2 ? all(s, (d) => d.cat === 'adult').length * share(s, 'moral') * 25 : 0),
+    plan: (s) => { const b = all(s, (d) => d.cat === 'adult')[0]; return b ? { kind: 'replace', id: b.id, type: BUILDINGS[b.type].size > 1 ? 'church' : 'park' } : null; },
   },
-  crime: {
-    name: tr('Riv den undre världen'), bans: { illegal: true },
-    score: (s) => all(s, (d) => isIllegal(s, d)).length * 7,
-    plan(s) { const b = all(s, (d) => isIllegal(s, d))[0]; return b ? { kind: 'demolish', id: b.id } : null; },
+  illegal: {
+    title: () => tr('Riv den undre världen'), likes: { moral: 12, business: 8, party: -6 }, ban: { illegal: true },
+    sev: (s) => all(s, (d) => isIllegal(s, d)).length * 7,
+    plan: (s) => { const b = all(s, (d) => isIllegal(s, d))[0]; return b ? { kind: 'demolish', id: b.id } : null; },
   },
-  welfare: {
-    name: tr('Skola, vård och trygghet åt alla'), bans: {},
-    score: (s) => SERVICES.reduce((n, [t, k]) => n + uncovered(s, t, k).length, 0) * 2,
-    plan(s) {
-      const [type, missing] = SERVICES.map(([t, k]) => [t, uncovered(s, t, k)]).sort((a, b) => b[1].length - a[1].length)[0];
-      return missing.length ? { kind: 'build', type, near: missing[0].id } : null;
-    },
+  school: service('school', 'school', () => tr('Skola nära alla hem'), { workers: 10, green: 4 }, 2),
+  clinic: service('clinic', 'health', () => tr('Vård nära alla hem'), { workers: 12, moral: 4 }, 2.5),
+  fire: service('fire', 'fire', () => tr('Brandskydd i hela staden'), { business: 6, workers: 4 }, 1.5),
+  police: {
+    ...service('police', 'police', () => tr('Poliser i varje kvarter'), { moral: 10, business: 12, party: -6 }, 1),
+    sev: (s) => uncovered(s, 'police').length * (1 + (s.stats?.crime || 0) / 10),
   },
   housing: {
-    name: tr('Tak över huvudet'), bans: {},
-    score: (s) => (s.stats?.homeless || 0) * 3,
-    plan(s) { return (s.stats?.homeless || 0) > 3 ? { kind: 'build', type: 'apartment' } : null; },
+    title: () => tr('Tak över huvudet åt alla'), likes: { workers: 14, green: 4 },
+    sev: (s) => ((s.stats?.homeless || 0) > 3 ? s.stats.homeless * 3 : 0),
+    plan: build('apartment', (s) => (s.stats?.homeless || 0) > 3),
+  },
+  jobs: {
+    title: () => tr('Jobb åt alla'), likes: { workers: 16, business: 8, green: -4 },
+    sev: (s) => (s.stats && s.citizens.length > 20 && s.stats.unemployment > 0.15 ? s.stats.unemployment * 120 : 0),
+    plan: build((s) => (share(s, 'green') > 0.25 ? 'farm' : 'factory'), (s) => s.stats?.unemployment > 0.15),
+  },
+  food: {
+    title: () => tr('Mat på alla bord'), likes: { workers: 10 }, sev: (s) => lacking(s, 'food', 0.8, 80),
+    plan: build('diner', (s) => lacking(s, 'food', 0.8, 1)),
+  },
+  fun: {
+    title: () => tr('Mer att göra på kvällarna'), likes: { party: 14, moral: -4 }, sev: (s) => lacking(s, 'fun', 0.6, 40),
+    plan: build((s) => (share(s, 'moral') > 0.3 ? 'cinema' : 'bar'), (s) => lacking(s, 'fun', 0.6, 1)),
+  },
+  faith: {
+    title: () => tr('En kyrka för församlingen'), likes: { moral: 14, party: -4 },
+    sev: (s) => (share(s, 'moral') > 0.25 ? lacking(s, 'faith', 0.5, 40) : 0),
+    plan: build('church', (s) => lacking(s, 'faith', 0.5, 1)),
   },
   green: {
-    name: tr('En grönare stad'), bans: {},
-    score: () => 1, // finns alltid att lova
-    plan(s) { const h = drab(s)[0]; return h ? { kind: 'build', type: 'park', near: h.id } : null; },
+    title: () => tr('En grönare stad'), likes: { green: 14, workers: 4 }, sev: (s) => drab(s).length * 1.5,
+    plan: (s) => { const h = drab(s)[0]; return h ? { kind: 'build', type: 'park', near: h.id } : null; },
+  },
+  garbage: {
+    title: () => tr('Få bort soporna från gatorna'), likes: { green: 8, workers: 8, business: 6 },
+    sev: (s) => ((s.stats?.dirtiness || 0) > 0.1 ? s.stats.dirtiness * 100 : 0),
+    plan: build('recycle', (s) => (s.stats?.dirtiness || 0) > 0.1),
+  },
+  power: {
+    title: () => tr('Slut på strömavbrotten'), likes: { business: 12, workers: 6 }, urgent: true, sev: (s) => shortage(s, 'powerSupply'),
+    plan: build((s) => (share(s, 'green') > 0.25 || s.opposition?.bans?.types.includes('powerplant') ? 'solar' : 'powerplant'), (s) => shortage(s, 'powerSupply')),
+  },
+  water: {
+    title: () => tr('Rent vatten i alla kranar'), likes: { workers: 8, green: 4 }, urgent: true, sev: (s) => shortage(s, 'water'),
+    plan: build('watertower', (s) => shortage(s, 'water')),
   },
 };
 
-export const platforms = (s) => Object.keys(PLATFORMS)
-  .map((id) => [id, PLATFORMS[id].score(s)]).filter(([, score]) => score > 0)
-  .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
+// En fråga har ett id som "nuclear" eller "move:dump"
+const parts = (id) => { const [kind, arg] = id.split(':'); return [KINDS[kind], arg]; };
+export const issueTitle = (id) => { const [k, arg] = parts(id); return k.title(arg); };
+export const issueLikes = (id) => parts(id)[0].likes;
+export const issueBan = (id) => parts(id)[0].ban || null;
+export const severity = (s, id) => { const [k, arg] = parts(id); return k.sev(s, arg); };
+const issuePlan = (s, id) => { const [k, arg] = parts(id); return k.plan(s, arg); };
+export const platformNames = (ids) => ids.map(issueTitle).join(' · ');
 
-export const platformNames = (ids) => ids.map((id) => PLATFORMS[id].name).join(' · ');
+// Frågans vikt: hur stort problemet är, och hur många väljare som vill ha det löst
+const appeal = (s, likes) => Math.max(0.3, 1 + Object.entries(likes).reduce((n, [f, v]) => n + v * share(s, f), 0) / 10);
+export function issues(s) {
+  const ids = [...Object.keys(KINDS).filter((k) => k !== 'move'), ...dirtyTypes(s).map((t) => `move:${t}`)];
+  return ids.map((id) => ({ id, severity: severity(s, id), weight: severity(s, id) * appeal(s, issueLikes(id)) }))
+    .filter((i) => i.severity > 0).sort((a, b) => b.weight - a.weight);
+}
+
+// Tre löften ur det som faktiskt är fel, med lite slump så att två val inte blir likadana
+export const platforms = (s) => issues(s).filter((i) => !parts(i.id)[0].urgent) // akuta kriser löser vem som än styr
+  .map((i) => [i.id, i.weight * (0.8 + rand(s) * 0.4)])
+  .sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
 
 // ---------- Mark och vägar ----------
 function fits(s, def, x, y, occ) {
@@ -140,7 +209,7 @@ function findSite(s, type, { near, away, skip } = {}) {
   const roads = [];
   for (let i = 0; i < s.roads.length; i++) if (s.roads[i]) roads.push([i % SIZE, Math.floor(i / SIZE)]);
   if (!roads.length) return null;
-  const protect = away ? sensitive(s) : [];
+  const protect = typeof away === 'function' ? s.buildings.filter((b) => away(BUILDINGS[b.type])) : away ? sensitive(s) : [];
   const spots = [];
   for (let y = 0; y <= SIZE - def.size; y++) {
     for (let x = 0; x <= SIZE - def.size; x++) {
@@ -199,7 +268,7 @@ export function carryOut(s, plan) {
   }
   if (plan.kind === 'move') {
     const def = BUILDINGS[b.type];
-    const site = findSite(s, b.type, { away: true, skip: b });
+    const site = findSite(s, b.type, { away: def.cat === 'adult' ? pious : true, skip: b });
     if (!site) return null;
     lay(s, b.type, site);
     Object.assign(b, { x: site.x, y: site.y });
@@ -213,13 +282,38 @@ export function carryOut(s, plan) {
   return tr`🏗️ Borgmästaren bygger ${def.name}.`;
 }
 
-// Nästa projekt: frågorna i valprogrammet turas om
+// Vad som inte får byggas följer av programmet
+function setProgram(s, program) {
+  const o = s.opposition;
+  o.program = program;
+  const bans = program.map(issueBan).filter(Boolean);
+  o.bans = { types: bans.flatMap((b) => b.types || []), cats: bans.flatMap((b) => b.cats || []), illegal: bans.some((b) => b.illegal) };
+}
+
+// Löften som är infriade byts mot det som nu är viktigast. Förbud ligger kvar.
+function revise(s, now) {
+  const o = s.opposition;
+  const alive = new Set(now.map((i) => i.id));
+  const program = o.program.filter((id) => alive.has(id) || issueBan(id));
+  for (const i of now) {
+    if (program.filter((id) => alive.has(id)).length >= 3) break;
+    if (program.includes(i.id)) continue;
+    program.push(i.id);
+    addNews(s, tr`📜 Nytt i borgmästarens program: ${issueTitle(i.id)}.`);
+  }
+  setProgram(s, program);
+}
+
+// Nästa projekt: akuta kriser först, annars det tyngsta löftet (helst inte samma sak två gånger i rad)
 function nextPlan(s) {
   const o = s.opposition;
-  for (let n = 0; n < o.program.length; n++) {
-    const id = o.program[(o.turn + n) % o.program.length];
-    const plan = PLATFORMS[id].plan(s);
-    if (plan) { o.turn = (o.turn + n + 1) % o.program.length; return plan; }
+  const now = issues(s);
+  revise(s, now);
+  const rank = (i) => (parts(i.id)[0].urgent ? 1e6 : 0) + i.weight * (i.id === o.last ? 0.3 : 1);
+  const queue = now.filter((i) => parts(i.id)[0].urgent || o.program.includes(i.id)).sort((a, b) => rank(b) - rank(a));
+  for (const i of queue) {
+    const plan = issuePlan(s, i.id);
+    if (plan) { o.last = i.id; return { ...plan, issue: i.id }; }
   }
   return null;
 }
@@ -233,13 +327,11 @@ export function describePlan(s, plan) {
   return tr`Bygga ${BUILDINGS[plan.type].name}`;
 }
 
-// Borgmästaren tillträder med sitt program. Det styr också vad du får bygglov för.
+// Borgmästaren tillträder med det hon lovade, eller med det staden behöver just då
 export function takeOffice(s, program) {
   const o = s.opposition;
-  o.program = program?.length ? program : platforms(s);
-  const bans = o.program.map((id) => PLATFORMS[id].bans);
-  o.bans = { types: bans.flatMap((b) => b.types || []), cats: bans.flatMap((b) => b.cats || []), illegal: bans.some((b) => b.illegal) };
-  o.turn = 0;
+  setProgram(s, program?.length ? program : platforms(s));
+  o.last = null;
   o.next = null;
   o.wait = s.day + FIRST_PROJECT;
   if (o.program.length) addNews(s, tr`📜 Borgmästarens valprogram: ${platformNames(o.program)}.`);
@@ -247,7 +339,7 @@ export function takeOffice(s, program) {
 
 export function governmentDay(s) {
   const o = s.opposition;
-  if (!o.program) takeOffice(s); // sparningar från före valprogrammen
+  if (!o.program?.every((id) => parts(id)[0])) takeOffice(s); // sparningar från före valprogrammen
   if (!o.next) {
     if (s.day < o.wait - FIRST_PROJECT) return;
     const plan = nextPlan(s);
