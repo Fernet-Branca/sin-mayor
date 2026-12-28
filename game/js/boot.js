@@ -12,6 +12,7 @@
     if (failed) return;
     fill.style.width = `${percent}%`;
     note.textContent = `${say(sv, eng)} ${percent} %`;
+    log(`Laddar ${percent} %`); // visar var det stannade om något går fel
   }
   // Låter webbläsaren rita mätaren innan nästa tunga steg
   const paint = () => new Promise((done) => {
@@ -19,15 +20,18 @@
     setTimeout(done, 200); // dolda fönster ritar inga bilder
   });
 
-  // Skickar felet till launchern, som skriver det i launcher.log
-  async function report(text) {
-    if (reports >= 10 || reported.has(text)) return;
-    reported.add(text);
-    reports += 1;
+  // Skriver en rad i launcher.log via launchern
+  async function log(text) {
     try {
       const info = await (await fetch('/api/info', { cache: 'no-store' })).json();
       await fetch('/api/log', { method: 'POST', headers: { 'X-SinMayor-Token': info.token }, body: text.slice(0, 4000) });
     } catch { /* startad utan launcher */ }
+  }
+  function report(text) {
+    if (reports >= 10 || reported.has(text)) return; // ett fel i varje bild får inte fylla loggen
+    reported.add(text);
+    reports += 1;
+    log(text);
   }
 
   function button(label, run) {
@@ -74,7 +78,7 @@
       ready = true;
       clearTimeout(slow);
       box.remove();
-      report(`Spelet laddat (${en ? 'en' : 'sv'}) efter ${Math.round(performance.now() / 100) / 10} s`);
+      log(`Spelet laddat (${en ? 'en' : 'sv'}) efter ${Math.round(performance.now() / 100) / 10} s`);
     },
   };
 

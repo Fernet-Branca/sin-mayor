@@ -67,7 +67,8 @@ jobs:
               if ($log -match "Fel vid start") { break }
             }
             Write-Host "eget fönster med spelet laddat ($lang): $ok"
-            Get-Content prov/SinMayor/launcher.log -ErrorAction SilentlyContinue
+            Write-Host (Get-Content prov/SinMayor/launcher.log -Raw -ErrorAction SilentlyContinue)
+            Write-Host "fönster: $([bool]$window)"
             if (-not $ok -or $log -match "Fel i spelet") { exit 1 }
             $window.CloseMainWindow() | Out-Null
             $closed = $false

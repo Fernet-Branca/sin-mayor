@@ -642,7 +642,7 @@ $('#items').addEventListener('mouseover', (e) => { const b = e.target.closest('[
 $('#items').addEventListener('mouseleave', () => { $('#tooltip').innerHTML = ui.tool && ui.tool !== 'bulldoze' ? describe(BUILDINGS[ui.tool]) : ''; });
 
 // ---------- Huvudloop ----------
-let hudTimer = 0, unlockCount = -1, frames = 0;
+let hudTimer = 0, unlockCount = -1;
 // Går det segt länge tipsar vi en gång om den lättare grafiken
 let slow = 0, hinted = false;
 function watchSpeed(ms) {
@@ -652,8 +652,6 @@ function watchSpeed(ms) {
 }
 function frame(now) {
   requestAnimationFrame(frame); // först, så att ett fel inte fryser spelet för gott
-  // visa spelet när första bilden är ritad
-  if (frames++ === 1) globalThis.boot?.done();
   watchSpeed(now - last);
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
@@ -713,6 +711,7 @@ if (carried) {
 }
 await showMenu();
 requestAnimationFrame(frame);
+globalThis.boot?.done();
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { save('autosave', true); audio.suspend(); } else if (!audio.settings.muted) audio.resume();
 });
