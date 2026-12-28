@@ -243,7 +243,9 @@ export function day(s) {
     if (!c.job) continue;
     employed++;
     const wage = c.edu >= 50 ? 100 : 65;
-    if (!s.opposition) money.tax += (wage * s.taxRate) / 100 / 30 * 2; // skatten går till den som styr
+    const tax = (wage * s.taxRate) / 100 / 30 * 2; // skatten går till den som styr
+    if (s.opposition) s.opposition.budget = (s.opposition.budget || 0) + tax;
+    else money.tax += tax;
     c.money = Math.min(5000, c.money + wage / 30);
   }
   for (const [id, pol] of Object.entries(POLICIES)) {

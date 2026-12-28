@@ -4,9 +4,9 @@ import { tr } from '../i18n.js';
 import { FACTIONS, POLICIES, DIFFICULTIES, FIRST_NAMES, LAST_NAMES } from '../data/content.js';
 import { rand, pick, addNews } from './state.js';
 import { BUILDINGS } from '../data/buildings.js';
-import { takeOffice, governmentDay, issueLikes } from './government.js';
+import { inaugurate, governmentDay, issueLikes, motionDef, draftMotion } from './government.js';
 import { PROMISES, promiseDef, campaign, campaignStart, rivalCampaign, rivalPledges, CAMPAIGN_DAYS } from './campaign.js';
-export { PROMISES, promiseDef, campaign };
+export { PROMISES, promiseDef, campaign, motionDef };
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -53,7 +53,7 @@ export function voteShare(s, faction) {
   for (const c of voters) {
     const base = s.opposition ? 31 + (60 - c.happy) * 0.3 : c.happy * 0.6;
     const score = base + views[c.faction] * 0.4 + s.approvalMod + s.election.campaign + media * 0.6
-      + (s.election.sway?.[c.faction] || 0) - (s.election.rival || 0);
+      + (s.election.sway?.[c.faction] || 0);
     // Mjuk sannolikhet i stället för hård gräns
     yes += 1 / (1 + Math.exp(-(score - rival) / 6));
   }
@@ -157,21 +157,11 @@ export function lobby(s, memberId, action) {
 }
 
 // ---------- Borgmästarens förslag, när du sitter i opposition ----------
-// likes: vad grupperna tycker om förslaget. gain: hur ditt stöd påverkas om det går igenom
-// (plus = borgmästaren gör bort sig eller staden får lida, minus = borgmästaren får beröm).
-export const MOTIONS = {
-  tax: { name: tr('Höj skatten till 17 %'), desc: tr('Folk kommer att klaga, mest på borgmästaren.'), gain: 4, likes: { workers: -12, business: -14, party: -6 }, run: (s) => { s.taxRate = 17; } },
-  office: { name: tr('Lyxrenovera borgmästarkontoret'), desc: tr('Guldkranar för skattepengar. Skandal i vardande.'), gain: 5, likes: { workers: -10, moral: -6, green: -4 } },
-  night: { name: tr('Stäng nattklubbarna tidigare'), desc: tr('Vuxennöjena hålls stängda i 20 dagar.'), gain: 1, likes: { moral: 16, party: -18 }, run: (s) => { for (const b of s.buildings) if (BUILDINGS[b.type].cat === 'adult') b.closed = Math.max(b.closed, 20); } },
-  police: { name: tr('Fler poliser på gatorna'), desc: tr('Tryggare gator, men hettan stiger för dig.'), gain: -2, likes: { moral: 12, business: 8, party: -8 }, run: (s) => { s.heat = clamp(s.heat + 12); } },
-  food: { name: tr('Matstöd till de fattiga'), desc: tr('Borgmästaren får beröm om det går igenom.'), gain: -4, likes: { workers: 14, green: 6, business: -8 } },
-  festival: { name: tr('Stadsfest på stadens bekostnad'), desc: tr('Populärt. Borgmästaren vill synas.'), gain: -4, likes: { party: 14, business: 6, moral: -8 } },
-  parks: { name: tr('Gröna satsningen'), desc: tr('Parker och strängare utsläppskrav.'), gain: -3, likes: { green: 18, business: -10 } },
-};
 const MOTION_EVERY = 30, MOTION_OPEN = 10, DEFEAT_GAIN = 2;
 
+const motionOf = (s, id) => (s.motion?.id === id ? s.motion : { id });
 // Hur ledamöterna röstar beror på förslaget, din relation till dem och vad du själv röstar (dir: 1, -1 eller 0)
-export const motionVote = (s, m, id, dir) => (m.bought > s.day && dir ? dir > 0 : (MOTIONS[id].likes[m.faction] || 0) + (dir * Math.max(0, m.relation)) / 4 >= 0); // bara vänner följer din linje
+export const motionVote = (s, m, id, dir) => (m.bought > s.day && dir ? dir > 0 : (motionDef(s, motionOf(s, id)).likes[m.faction] || 0) + (dir * Math.max(0, m.relation)) / 4 >= 0); // bara vänner följer din linje
 
 export function motionTally(s, id, dir) {
   const members = s.council.filter((m) => motionVote(s, m, id, dir)).length;
@@ -183,7 +173,7 @@ export function motionTally(s, id, dir) {
 export function voteMotion(s, dir) {
   const id = s.motion?.id;
   if (!s.opposition || !id) return tr('Det finns inget att rösta om.');
-  const def = MOTIONS[id];
+  const def = motionDef(s);
   const { yes, no, passed } = motionTally(s, id, dir);
   for (const [f, v] of Object.entries(def.likes)) s.moodMod[f] = (s.moodMod[f] || 0) + dir * v * 0.4; // väljarna minns din röst
   if (passed) { s.approvalMod += def.gain; def.run?.(s); }
@@ -198,10 +188,9 @@ function motionDay(s) {
   if (s.motion) { if (s.day >= s.motion.until) voteMotion(s, 0); return; }
   if ((s.day - s.opposition.since) % MOTION_EVERY !== 5) return;
   if (!s.council.length) newCouncil(s);
-  const ids = Object.keys(MOTIONS).filter((id) => id !== s.lastMotion);
-  s.lastMotion = pick(s, ids);
-  s.motion = { id: s.lastMotion, until: s.day + MOTION_OPEN };
-  addNews(s, tr`🏛️ Borgmästaren föreslår: "${MOTIONS[s.lastMotion].name}". Rösta under Politik.`);
+  s.motion = { ...draftMotion(s, s.lastMotion), until: s.day + MOTION_OPEN };
+  s.lastMotion = s.motion.id;
+  addNews(s, tr`🏛️ Borgmästaren föreslår: "${motionDef(s).name}". Rösta under Politik.`);
 }
 
 // ---------- Opposition ----------
@@ -214,14 +203,11 @@ export const RIVAL_MOVES = {
 
 function loseOffice(s, program) {
   s.opposition = { since: s.day, tax: ownTax(s), ready: {} };
-  s.taxRate = 14;
-  for (const id of ['brothel', 'casino', 'weed', 'martial']) s.policies[id] = false;
-  s.policies.curfew = true;
   s.motion = null;
   s.coup = null;
   s.promises = [];
-  addNews(s, tr`🪧 ${RIVAL} tar över. Skatten blir 14 %, licenserna dras in och utegångsförbud införs.`);
-  takeOffice(s, program); // efter licenserna, så att det nu olagliga räknas
+  addNews(s, tr`🪧 ${RIVAL} tar över.`);
+  inaugurate(s, program);
 }
 
 function regainOffice(s) {
@@ -341,7 +327,7 @@ export function politicsDay(s) {
   else promiseDay(s); // utan makt kan inga löften hållas
 
   if (s.election.day - s.day === CAMPAIGN_DAYS) campaignStart(s, RIVAL);
-  else rivalCampaign(s, RIVAL);
+  else rivalCampaign(s, RIVAL, (f) => voteShare(s, f));
   if (s.day < s.election.day) return;
 
   let share = voteShare(s) + (rand(s) - 0.5) * 6;

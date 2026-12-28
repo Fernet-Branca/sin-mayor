@@ -2,7 +2,7 @@
 import { tr } from '../i18n.js';
 import { FACTIONS } from '../data/content.js';
 import { rand, addNews } from './state.js';
-import { issues, issueTitle, issueLikes, issueBan, severity, platforms, platformNames } from './government.js';
+import { issues, issueTitle, issueLikes, issueBan, severity, platforms, platformNames, takeOffice } from './government.js';
 
 export const CAMPAIGN_DAYS = 90;
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -51,18 +51,28 @@ export function promiseChoices(s) {
 
 export function campaignStart(s, rival) {
   addNews(s, tr('🗳️ Valrörelsen börjar. 90 dagar kvar.'));
-  if (s.opposition) return;
+  if (s.opposition) { // den sittande borgmästaren går till omval på det som behövs nu
+    const { next, wait, budget, saving } = s.opposition;
+    takeOffice(s, platforms(s));
+    Object.assign(s.opposition, { next, wait, budget, saving });
+    return;
+  }
   s.election.program = platforms(s);
   if (s.election.program.length) addNews(s, tr`📣 ${rival} går till val på: ${platformNames(s.election.program)}.`);
 }
 
-// Motståndaren kampanjar också
-export function rivalCampaign(s, rival) {
+// Motståndaren kampanjar också: mot den grupp där du har mest att förlora, om hon läser läget rätt
+export function rivalCampaign(s, rival, support) {
   const left = s.election.day - s.day;
   if (left !== 60 && left !== 30) return;
-  s.election.rival = (s.election.rival || 0) + 2;
-  const pledge = rivalPledges(s)[left === 60 ? 0 : 1];
-  addNews(s, pledge ? tr`📣 ${rival} talar på torget: "${issueTitle(pledge)}!"` : tr`📣 ${rival} klistrar upp sitt ansikte över hela stan.`);
+  const factions = Object.keys(FACTIONS);
+  const size = (f) => s.citizens.filter((c) => c.faction === f).length;
+  let target = factions.reduce((best, f) => (size(f) * support(f) > size(best) * support(best) ? f : best));
+  if (rand(s) < 0.25) target = factions[Math.floor(rand(s) * factions.length)];
+  sway(s, { [target]: -6 }, 1);
+  const pledge = rivalPledges(s).reduce((best, id) => ((issueLikes(id)[target] || 0) > (issueLikes(best)?.[target] || 0) ? id : best), rivalPledges(s)[0]);
+  const who = FACTIONS[target].name;
+  addNews(s, pledge ? tr`📣 ${rival} vänder sig till ${who}: "${issueTitle(pledge)}!"` : tr`📣 ${rival} uppvaktar ${who}.`);
 }
 
 // Stödet hos varje grupp flyttas av hur de gillar det du säger

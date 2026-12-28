@@ -199,6 +199,7 @@ test('förlorat val ger opposition, vunnet val ger makten tillbaka', () => {
   const s = city();
   for (let i = 0; i < 40; i++) s.citizens.push(S.makeCitizen(s));
   day(s);
+  for (const c of s.citizens) c.faction = 'moral';
   s.taxRate = 9;
   s.policies.casino = true;
   s.approvalMod = -500;
@@ -390,4 +391,40 @@ test('valkampanjen: tal, angrepp och kampanjarbete flyttar opinionen', async () 
   assert.match(P.campaign(s, 'doors'), /Vänta/);
   assert.equal(s.promises[0].id, 'keep:nuclear');
   assert.equal(C.promiseDef('keep:nuclear').text, 'Behålla kärnkraften');
+});
+
+test('maktskiftet och förslagen beror på vilka som bor i staden', async () => {
+  const G = await import('../game/js/sim/government.js');
+  const run = (faction) => {
+    const s = city();
+    put(s, 'house'); put(s, 'stripclub');
+    while (s.citizens.length < 40) s.citizens.push(S.makeCitizen(s, s.buildings[0].id));
+    day(s);
+    for (const c of s.citizens) c.faction = faction;
+    s.policies.casino = true;
+    s.approvalMod = -500;
+    s.election.day = s.day;
+    P.politicsDay(s);
+    const laws = { ...s.policies };
+    const motions = new Set();
+    for (let i = 0; i < 30; i++) motions.add(G.draftMotion(s, null).id);
+    return { tax: s.taxRate, laws, motions: [...motions] };
+  };
+  const moral = run('moral'), party = run('party'), business = run('business'), workers = run('workers');
+  assert.equal(moral.laws.casino, false);
+  assert.equal(party.laws.casino, true);
+  assert.ok(!party.laws.curfew);
+  assert.ok(business.tax < workers.tax);
+  assert.notDeepEqual(moral.motions.sort(), workers.motions.sort());
+});
+
+test('borgmästaren kan inte bygga för pengar som inte finns', () => {
+  const s = city();
+  put(s, 'house'); put(s, 'nuclear');
+  govern(s, 2);
+  lose(s);
+  s.opposition.budget = -1e6;
+  govern(s, 100);
+  assert.ok(s.buildings.some((b) => b.type === 'nuclear'));
+  assert.ok(!s.buildings.some((b) => b.public));
 });

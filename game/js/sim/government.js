@@ -4,9 +4,13 @@ import { tr } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { SIZE, WATER, GRASS, idx, inside, occupancy, removeBuilding, addNews, rand } from './state.js';
 import { isIllegal } from './sim.js';
+import { POLICIES } from '../data/content.js';
 
 export const FIRST_PROJECT = 10, PROJECT_EVERY = 20;
-const COMPENSATION = 0.4; // av byggpriset, för lagliga verksamheter som rivs
+// Borgmästaren har en egen kassa: skatten plus ett statsbidrag. Allt går inte att göra på en gång.
+const START_BUDGET = 8000, GRANT = 70;
+const REFORMS = 6; // så många lagar hinner ändras vid tillträdet, resten får röstas om
+const COMPENSATION = 0.25; // av byggpriset, för lagliga verksamheter som rivs
 const SAFE = 9; // så långt från hem, skolor och vård ska smutsen ligga
 
 const center = (b, def = BUILDINGS[b.type]) => [b.x + (def.size - 1) / 2, b.y + (def.size - 1) / 2];
@@ -282,6 +286,50 @@ export function carryOut(s, plan) {
   return tr`🏗️ Borgmästaren bygger ${def.name}.`;
 }
 
+// ---------- Lagar och skatt, avgjorda av hur staden ser ut ----------
+const count = (s, ...types) => s.buildings.filter((b) => types.includes(b.type)).length;
+const SITUATION = {
+  brothel: (s) => count(s, 'brothel', 'escort') * 3,
+  casino: (s) => count(s, 'casino', 'megacasino', 'pyramid') * 3,
+  weed: (s) => count(s, 'weedfarm', 'coffeeshop', 'weedlounge') * 2,
+  curfew: (s) => ((s.stats?.crime || 0) - 18) * 0.5,
+  martial: (s) => ((s.stats?.crime || 0) - 35) * 0.5 - 4,
+  welfare: (s) => ((s.stats?.unemployment || 0) - 0.1) * 60,
+  freecare: (s) => (0.8 - (s.stats?.sat.health ?? 1)) * 30,
+  green: (s) => s.buildings.reduce((n, b) => n + (BUILDINGS[b.type].pollution || 0), 0) * 0.3 - 2,
+  tourism: (s) => Math.min(8, (s.stats?.tourists || 0) / 25),
+  rentcap: (s) => (s.stats?.homeless || 0) * 0.3 + (s.rentLevel - 100) * 0.2 - 2,
+  sobriety: (s) => (s.stats?.addicts || 0) - 2,
+  subsidy: (s) => ((s.stats?.unemployment || 0) - 0.12) * 30,
+};
+// Positivt: borgmästaren vill ha lagen. Negativt: vill bli av med den. Nära noll: bryr sig inte.
+export function stance(s, id) {
+  const pol = POLICIES[id];
+  const voters = Object.entries(pol.mood).reduce((n, [f, v]) => n + v * share(s, f), 0);
+  return voters + (SITUATION[id]?.(s) || 0) - (pol.cost || 0) / 400;
+}
+export const wanted = (s) => Object.keys(POLICIES).filter((id) => !POLICIES[id].secret)
+  .map((id) => ({ id, score: stance(s, id) }))
+  .filter(({ id, score }) => (s.policies[id] ? score < -3 : score > 3))
+  .sort((a, b) => Math.abs(b.score) - Math.abs(a.score))
+  .map(({ id }) => ({ id, on: !s.policies[id] }));
+
+export function idealTax(s) {
+  const happy = s.stats?.happiness ?? 60;
+  const tax = 11 + (share(s, 'workers') + share(s, 'green')) * 5 - share(s, 'business') * 7 - (happy < 45 ? 2 : 0);
+  return Math.round(Math.max(6, Math.min(18, tax)));
+}
+
+function reform(s) {
+  s.taxRate = idealTax(s);
+  const changes = wanted(s).slice(0, REFORMS);
+  // det programmet förbjuder dras också in
+  if (s.opposition.bans.cats.includes('adult') && s.policies.brothel && !changes.some((c) => c.id === 'brothel')) changes.push({ id: 'brothel', on: false });
+  for (const c of changes) s.policies[c.id] = c.on;
+  const list = changes.map((c) => `${c.on ? '+' : '−'} ${POLICIES[c.id].name}`).join(', ');
+  addNews(s, tr`⚖️ Skatten blir ${s.taxRate} %. ${list || tr('Lagarna får ligga kvar.')}`);
+}
+
 // Vad som inte får byggas följer av programmet
 function setProgram(s, program) {
   const o = s.opposition;
@@ -304,18 +352,48 @@ function revise(s, now) {
   setProgram(s, program);
 }
 
-// Nästa projekt: akuta kriser först, annars det tyngsta löftet (helst inte samma sak två gånger i rad)
+// Vad ett projekt kostar borgmästarens kassa
+export function planCost(s, plan) {
+  const b = plan.id && s.buildings.find((q) => q.id === plan.id);
+  const paid = b && !isIllegal(s, BUILDINGS[b.type]) && !b.public ? BUILDINGS[b.type].cost * COMPENSATION : 0;
+  if (plan.kind === 'demolish') return Math.round(paid || 500);
+  if (plan.kind === 'move') return Math.round((b ? BUILDINGS[b.type].cost : 0) * 0.5);
+  return Math.round(BUILDINGS[plan.type].cost + paid);
+}
+
+// Nästa projekt: kriser först, annars det tyngsta löftet. Borgmästaren är inte ofelbar.
 function nextPlan(s) {
   const o = s.opposition;
+  // blev folk missnöjdare av det senaste? Då läggs programmet om
+  const happy = s.stats?.happiness ?? 60;
+  if (o.last && o.mood - happy > 5) {
+    addNews(s, tr('📜 Borgmästaren ändrar kurs efter folkets klagomål.'));
+    setProgram(s, platforms(s));
+  }
+  o.mood = happy;
   const now = issues(s);
   revise(s, now);
   const rank = (i) => (parts(i.id)[0].urgent ? 1e6 : 0) + i.weight * (i.id === o.last ? 0.3 : 1);
   const queue = now.filter((i) => parts(i.id)[0].urgent || o.program.includes(i.id)).sort((a, b) => rank(b) - rank(a));
-  for (const i of queue) {
-    const plan = issuePlan(s, i.id);
-    if (plan) { o.last = i.id; return { ...plan, issue: i.id }; }
+  const plans = queue.map((i) => { const plan = issuePlan(s, i.id); return plan && { ...plan, issue: i.id }; }).filter(Boolean);
+  // ibland tar hon fel fråga först
+  if (plans.length > 1 && !parts(plans[0].issue)[0].urgent && rand(s) < 0.25) [plans[0], plans[1]] = [plans[1], plans[0]];
+  // och ibland blir det ett prestigebygge ingen har bett om
+  if (rand(s) < 0.08 && o.budget >= BUILDINGS.plaza.cost) return { kind: 'build', type: 'plaza' };
+  // Räcker inte pengarna hinner hon med något billigare en gång, sedan sparar hon
+  const goal = plans.find((p) => p.issue === o.saving) || plans[0];
+  if (!goal) return null;
+  const affordable = (p) => planCost(s, p) <= o.budget;
+  let plan = goal;
+  if (affordable(goal)) o.saving = null;
+  else {
+    plan = plans.find((p) => p !== goal && affordable(p) && (!o.saving || parts(p.issue)[0].urgent));
+    if (!o.saving) addNews(s, tr`💰 Borgmästaren sparar till: ${describePlan(s, goal)}.`);
+    o.saving = goal.issue;
+    if (!plan) return null;
   }
-  return null;
+  o.last = plan.issue;
+  return plan;
 }
 
 export function describePlan(s, plan) {
@@ -333,13 +411,22 @@ export function takeOffice(s, program) {
   setProgram(s, program?.length ? program : platforms(s));
   o.last = null;
   o.next = null;
+  o.saving = null;
+  o.mood = s.stats?.happiness ?? 60;
+  o.budget ??= START_BUDGET;
   o.wait = s.day + FIRST_PROJECT;
   if (o.program.length) addNews(s, tr`📜 Borgmästarens valprogram: ${platformNames(o.program)}.`);
+}
+
+export function inaugurate(s, program) {
+  takeOffice(s, program);
+  reform(s);
 }
 
 export function governmentDay(s) {
   const o = s.opposition;
   if (!o.program?.every((id) => parts(id)[0])) takeOffice(s); // sparningar från före valprogrammen
+  o.budget = (o.budget ?? START_BUDGET) + GRANT;
   if (!o.next) {
     if (s.day < o.wait - FIRST_PROJECT) return;
     const plan = nextPlan(s);
@@ -349,8 +436,67 @@ export function governmentDay(s) {
     return;
   }
   if (s.day < o.next.day) return;
-  const news = carryOut(s, o.next.plan);
-  if (news) addNews(s, news);
+  const cost = planCost(s, o.next.plan);
+  const news = cost <= o.budget ? carryOut(s, o.next.plan) : null;
+  if (news) { o.budget -= cost; addNews(s, news); }
   o.next = null;
   o.wait = s.day + PROJECT_EVERY;
+}
+
+// ---------- Förslagen du röstar om ----------
+// likes: vad grupperna tycker. Går förslaget igenom och väljarna ogillar det vinner du på det.
+const EXTRAS = {
+  night: { name: tr('Stäng nattklubbarna tidigare'), desc: tr('Vuxennöjena hålls stängda i 20 dagar.'), likes: { moral: 16, party: -18 },
+    weight: (s) => count2(s, 'adult') * share(s, 'moral') * 4 },
+  police: { name: tr('Fler poliser på gatorna'), desc: tr('Tryggare gator, men hettan stiger för dig.'), likes: { moral: 12, business: 8, party: -8 },
+    weight: (s) => Math.max(0, (s.stats?.crime || 0) - 12) / 4 },
+  food: { name: tr('Matstöd till de fattiga'), desc: tr('Borgmästaren får beröm om det går igenom.'), likes: { workers: 14, green: 6, business: -8 },
+    weight: (s) => (s.stats?.unemployment || 0) * 20 + (s.stats?.homeless || 0) / 3 },
+  festival: { name: tr('Stadsfest på stadens bekostnad'), desc: tr('Populärt. Borgmästaren vill synas.'), likes: { party: 14, business: 6, moral: -8 },
+    weight: (s) => Math.max(0, 65 - (s.stats?.happiness ?? 65)) / 5 },
+  parks: { name: tr('Gröna satsningen'), desc: tr('Parker och strängare utsläppskrav.'), likes: { green: 18, business: -10 },
+    weight: (s) => drab(s).length / 4 + share(s, 'green') * 4 },
+  // ett rent självmål: även borgmästare gör dumheter
+  office: { name: tr('Lyxrenovera borgmästarkontoret'), desc: tr('Guldkranar för skattepengar. Skandal i vardande.'), likes: { workers: -10, moral: -6, green: -4 },
+    weight: () => 0.4 },
+};
+function count2(s, cat) { return s.buildings.filter((b) => BUILDINGS[b.type].cat === cat).length; }
+
+export function motionDef(s, motion = s.motion) {
+  const [kind, law] = motion.id.split(':');
+  let def;
+  if (kind === 'law') {
+    const pol = POLICIES[law];
+    const sign = motion.on ? 1 : -1;
+    def = { name: `${motion.on ? tr('Införa') : tr('Avskaffa')} "${pol.name}"`, desc: pol.desc,
+      likes: Object.fromEntries(Object.entries(pol.mood).map(([f, v]) => [f, v * sign])), run: () => { s.policies[law] = motion.on; } };
+  } else if (kind === 'tax') {
+    const value = motion.value ?? 17;
+    const up = value > s.taxRate;
+    def = { name: up ? tr`Höj skatten till ${value} %` : tr`Sänk skatten till ${value} %`,
+      desc: up ? tr('Folk kommer att klaga, mest på borgmästaren.') : tr('Plånböckerna jublar. Borgmästaren också.'),
+      likes: up ? { workers: -12, business: -14, party: -6 } : { workers: 10, business: 14, party: 4 }, run: () => { s.taxRate = value; } };
+  } else {
+    const run = {
+      night: () => { for (const b of s.buildings) if (BUILDINGS[b.type].cat === 'adult') b.closed = Math.max(b.closed, 20); },
+      police: () => { s.heat = Math.min(100, s.heat + 12); },
+    }[kind];
+    def = { ...EXTRAS[kind], run };
+  }
+  const liked = Object.entries(def.likes).reduce((n, [f, v]) => n + v * share(s, f), 0);
+  return { ...def, gain: Math.round(Math.max(-5, Math.min(5, -liked / 2))) };
+}
+
+// Ett förslag ur det som är aktuellt just nu
+export function draftMotion(s, last) {
+  const options = wanted(s).map(({ id, on }) => ({ id: `law:${id}`, on, weight: Math.abs(stance(s, id)) / 3 }));
+  const tax = idealTax(s);
+  if (Math.abs(tax - s.taxRate) >= 2) options.push({ id: 'tax', value: tax, weight: Math.abs(tax - s.taxRate) });
+  // en tom kassa får borgmästaren att vilja höja skatten
+  else if ((s.opposition?.budget ?? 0) < 2000 && s.taxRate < 18) options.push({ id: 'tax', value: Math.min(18, s.taxRate + 3), weight: 4 });
+  for (const [id, x] of Object.entries(EXTRAS)) if (x.weight(s) > 0) options.push({ id, weight: x.weight(s) });
+  const open = options.filter((o) => o.id !== last);
+  let roll = rand(s) * open.reduce((n, o) => n + o.weight, 0);
+  const { weight, ...motion } = open.find((o) => (roll -= o.weight) <= 0) || open.at(-1) || { id: 'office' };
+  return motion;
 }

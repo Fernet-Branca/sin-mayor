@@ -89,6 +89,7 @@ npm test   # kräver Node 20+, bara för testerna
 - Förlorar du valet hamnar du i opposition: en ny borgmästare styr tills du vinner igen. Du röstar om borgmästarens förslag och kan fälla dem för att gynna dig själv, eller köpa stöd av gängen och ta makten med våld.
 - Inför varje val öppnas valkampanjen (📣, 90 dagar): opinionen per grupp, det som oroar väljarna, ett valtal där du hyllar en grupp och ger ett löfte, angrepp på motståndarens löften, dörrknackning, affischer, reklam, valfest, röstköp och valfusk.
 - Löftena räknas fram ur hur just din stad ser ut och vilka som bor i den: kärnkraften, soptippen vid skolan, brister, brott, jobb med mera. Förlorar du genomför borgmästaren sitt program, ett projekt i taget (river, ersätter, flyttar, bygger och drar vägar), och ser över det när staden förändras. Du får viss ersättning för lagliga verksamheter som rivs, och det som förbjudits får du inte bygglov för.
+- Även skatten, lagarna och förslagen i fullmäktige efter ett maktskifte avgörs av hur staden ser ut. Borgmästaren har en egen kassa, sparar till dyra projekt, ändrar kurs om folk blir missnöjda och gör ibland fel.
 - Vallöften ska hållas över tid, inte bara på en viss dag.
 
 ## Språk

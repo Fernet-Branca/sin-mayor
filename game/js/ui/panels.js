@@ -2,7 +2,7 @@
 import { tr, locale } from '../i18n.js';
 import { BUILDINGS } from '../data/buildings.js';
 import { POLICIES, FACTIONS, GANGS, TRAITS, CHAPTERS, RESOURCES } from '../data/content.js';
-import { voteShare, campaign, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, MOTIONS, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
+import { voteShare, campaign, propose, tally, memberVote, lobby, rivalMove, promiseShare, newCouncil, LOBBY, RIVAL, RIVAL_MOVES, motionDef, motionTally, voteMotion, buyBacking, backingCost, backs, coupOdds, coup } from '../sim/politics.js';
 import { issueTitle, issueLikes, describePlan } from '../sim/government.js';
 import { campaignOpen, promiseChoices, promiseDef, rivalPledges, worries, waitDays, COSTS } from '../sim/campaign.js';
 import { OPS, opChance, runOp, gangAction, stars } from '../sim/underworld.js';
@@ -105,9 +105,10 @@ export const PANELS = {
         ${Object.entries(FACTIONS).map(([k, f]) => tr`<div class="stat"><span>${f.icon} ${f.name} · ${s.citizens.filter((c) => c.faction === k).length} st</span>${bar(mood[k] ?? 50, f.color)}</div>`).join('')}
         ${s.opposition ? tr`<h3>🪧 Du sitter i opposition</h3><p>${RIVAL} styr staden. Vinn nästa val för att få tillbaka makten.</p>
           ${s.opposition.program?.length ? tr`<div class="card"><b>📜 Borgmästarens valprogram</b>${s.opposition.program.map((id) => `<small>• ${issueTitle(id)}</small>`).join('')}
+            <small>${tr`Borgmästarens kassa: ${money(s.opposition.budget || 0)}`}</small>
             <small>${s.opposition.next ? tr`Nästa: ${describePlan(s, s.opposition.next.plan)} om ${s.opposition.next.day - s.day} dagar.` : tr('Nästa projekt presenteras snart.')}</small></div>` : ''}
           ${s.motion ? (() => {
-    const def = MOTIONS[s.motion.id];
+    const def = motionDef(s);
     const show = (dir) => { const t = motionTally(s, s.motion.id, dir); return `${t.passed ? tr('går igenom') : tr('fälls')} ${t.yes}–${t.no}`; };
     return tr`<div class="card"><b>🗳️ ${def.name}</b><small>${def.desc}</small><small>${s.motion.until - s.day} dagar kvar att rösta</small>
             <button data-act="yes">Rösta ja (${show(1)})</button> <button data-act="no">Rösta nej (${show(-1)})</button>
