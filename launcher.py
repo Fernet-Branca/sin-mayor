@@ -195,7 +195,12 @@ def open_game(url, tab=False):
     webbrowser.open(url)
 
 
-def make_server(port, saves, info):
+class GameServer(ThreadingHTTPServer):
+    # På Windows låter SO_REUSEADDR två processer dela port, så att fönstret kan nå en gammal hängd server
+    allow_reuse_address = sys.platform != "win32"
+
+
+def make_server(port, saves, info, log=None):
     token = secrets.token_hex(16)
 
     class Handler(SimpleHTTPRequestHandler):
@@ -311,15 +316,29 @@ def make_server(port, saves, info):
             return self.reply(200, {"ok": True})
 
         def do_POST(self):
-            if not self.authorized() or self.path != "/api/quit":
+            if not self.authorized() or self.path not in ("/api/quit", "/api/log"):
                 return self.reply(403, {"error": "förbjudet"})
+            if self.path == "/api/log":  # fel i spelet hamnar i launcher.log
+                try:
+                    length = min(max(int(self.headers.get("Content-Length", 0)), 0), 8192)
+                except ValueError:
+                    length = 0
+                line = self.rfile.read(length).decode("utf-8", "replace")
+                print(line, flush=True)
+                if log:
+                    try:
+                        with open(log, "a", encoding="utf-8") as file:
+                            file.write(line + "\n")
+                    except OSError:
+                        pass  # skrivskyddad mapp
+                return self.reply(200, {"ok": True})
             self.reply(200, {"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
 
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        server = GameServer(("127.0.0.1", port), Handler)
     except OSError:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)  # porten upptagen
+        server = GameServer(("127.0.0.1", 0), Handler)  # porten upptagen
     server.daemon_threads = True
     server.lock = threading.Lock()
     server.windows, server.seen, server.ping = 0, False, 2.0
@@ -358,7 +377,8 @@ def native_window(webview, server, url, storage):
     serving = threading.Thread(target=server.serve_forever, daemon=True)
     serving.start()
     try:
-        window = webview.create_window("Sin Mayor", url, width=1440, height=900, min_size=(900, 600))
+        window = webview.create_window("Sin Mayor", url, width=1440, height=900, min_size=(900, 600),
+                                       background_color="#140d22")
 
         def close_on_quit():  # "Avsluta" i spelmenyn stoppar servern, då ska fönstret bort
             serving.join()
@@ -415,7 +435,13 @@ def main(argv=None):
             os.execv(sys.executable, command)
     print(message)
 
-    server, _ = make_server(args.port, save_dir(), {"update": message, "version": version()})
+    log = save_dir().parent / "spel.log"  # spelets egna meddelanden sedan senaste starten
+    try:
+        log.write_text(f"Sin Mayor {version()}\n", encoding="utf-8")
+    except OSError:
+        log = None
+    info = {"update": message, "version": version(), "lang": os.environ.get("SINMAYOR_LANG")}
+    server, _ = make_server(args.port, save_dir(), info, log)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Spelet körs på {url}")
     print(f"Sparfiler: {save_dir()}")

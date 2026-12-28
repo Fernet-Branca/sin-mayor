@@ -194,6 +194,21 @@ class ServerTest(unittest.TestCase):
             self.assertFalse(launcher.native_window(fake, server, url, self.tmp.name))
         server.server_close()
 
+    def test_game_errors_end_up_in_the_log(self):
+        url = f"http://127.0.0.1:{self.server.server_address[1]}/api/log"
+        request = urllib.request.Request(url, data=b"Fel vid start: trasigt", method="POST",
+                                         headers={"X-SinMayor-Token": self.token})
+        log = Path(self.tmp.name) / "spel.log"
+        server, token = launcher.make_server(0, Path(self.tmp.name), {}, log)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        request.full_url = f"http://127.0.0.1:{server.server_address[1]}/api/log"
+        request.add_header("X-SinMayor-Token", token)
+        with mock.patch("builtins.print"):
+            urllib.request.urlopen(request, timeout=5).read()
+        server.shutdown()
+        server.server_close()
+        self.assertEqual(log.read_text(encoding="utf-8"), "Fel vid start: trasigt\n")
+
     def test_stops_when_the_window_closes(self):
         self.server.ping = 0.1
         launcher.stop_when_closed(self.server, grace=0.5)

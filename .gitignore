@@ -3,6 +3,7 @@ __pycache__/
 /saves/
 /.webview/
 /launcher.log
+/spel.log
 *.tmp
 /dist/
 /build/
