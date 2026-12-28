@@ -1,0 +1,66 @@
+name: Felsök spelfönstret
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/diag.yml]
+
+jobs:
+  diag:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Provkör den nya versionen i spelfönstret
+        shell: bash
+        run: |
+          python -m pip install -q pywebview playwright pyinstaller
+          git checkout f5fcf4a -- game launcher.py
+          export PYTHONIOENCODING=utf-8
+          cat > diag.py <<'PY'
+          import json, subprocess, sys, time, urllib.request
+          from playwright.sync_api import sync_playwright
+
+          run = "import webview, launcher; webview.settings['REMOTE_DEBUGGING_PORT'] = 9222; launcher.main(['--no-update', '--port', '8767'])"
+          proc = subprocess.Popen([sys.executable, "-u", "-c", run], stdout=open("out.txt", "w"), stderr=subprocess.STDOUT)
+          try:
+              for _ in range(60):
+                  time.sleep(1)
+                  try:
+                      urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=2)
+                      break
+                  except OSError:
+                      pass
+              with sync_playwright() as p:
+                  page = p.chromium.connect_over_cdp("http://127.0.0.1:9222").contexts[0].pages[0]
+                  page.on("console", lambda m: print("konsol", m.type, m.text))
+                  page.on("pageerror", lambda e: print("sidfel", e))
+                  state = """() => ({ url: location.href, hidden: document.hidden, laddar: document.querySelector('#loading')?.innerText || null,
+                      meny: document.querySelector('#menu')?.innerText.slice(0, 60), spel: !!window.sinmayor })"""
+                  for lang in ["sv", "en"]:
+                      page.evaluate(f"localStorage.setItem('sinmayor:lang', '{lang}')")
+                      page.reload()
+                      for second in (5, 25):
+                          time.sleep(second)
+                          print(lang, json.dumps(page.evaluate(state), ensure_ascii=False))
+                  print("fönster:", json.loads(urllib.request.urlopen("http://127.0.0.1:8767/api/info").read())["windows"])
+          finally:
+              proc.kill()
+              print("--- launcher ---")
+              print(open("out.txt", errors="replace").read())
+          PY
+          python diag.py
+      - name: Provkör exe-filen och visa loggen
+        shell: bash
+        run: |
+          pyinstaller --log-level ERROR --onefile --noconsole --name SinMayor app.py
+          mkdir prov && cp -r dist/SinMayor.exe launcher.py game prov/
+          SINMAYOR_LANG=en ./prov/SinMayor.exe --no-update --port 8768 &
+          sleep 45
+          curl -s http://127.0.0.1:8768/api/info; echo
+          ls -la prov
+          cat prov/launcher.log
